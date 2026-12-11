@@ -1,0 +1,8 @@
+# Extra dependencies for images.backend = "local" (GPU VM only).
+# Install after the locked requirements; torch must match the VM's CUDA driver.
+torch
+diffusers>=0.32
+transformers>=4.46
+accelerate
+sentencepiece
+protobuf

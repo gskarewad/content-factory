@@ -20,6 +20,8 @@ parser.add_argument("--opening-chars", type=int, default=3000)
 parser.add_argument("--prompt-model", default="gemini-3.5-flash")
 parser.add_argument("--image-model", default="nano-banana-pro-preview")
 parser.add_argument("--orientation", choices=["landscape", "portrait", "both"], default="both")
+parser.add_argument("--image-backend", choices=["gemini", "local"],
+                    help="Image backend; defaults to IMAGE_BACKEND env or images.backend in settings.json")
 parser.add_argument("--generate", action="store_true", help="Actually generate images")
 args = parser.parse_args()
 
@@ -40,6 +42,12 @@ out_dir.mkdir(parents=True, exist_ok=True)
 
 settings = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+
+images_cfg = settings.get("images", {})
+backend = args.image_backend or os.environ.get("IMAGE_BACKEND") or images_cfg.get("backend", "gemini")
+if backend not in ("gemini", "local"):
+    raise SystemExit(f"Unknown image backend: {backend}")
+image_model_name = images_cfg.get("model", "local") if backend == "local" else args.image_model
 
 prompt_file = out_dir / "visual_prompt.txt"
 metadata_file = out_dir / "image-generation.json"
@@ -126,7 +134,8 @@ metadata = {
     "video_id": video_id,
     "source": str(source),
     "prompt_model": args.prompt_model,
-    "image_model": args.image_model,
+    "image_backend": backend,
+    "image_model": image_model_name,
     "opening_characters_used": len(opening),
     "visual_prompt_file": str(prompt_file),
     "images": {}
@@ -146,7 +155,9 @@ selected = orientations if args.orientation == "both" else {
     args.orientation: orientations[args.orientation]
 }
 
-for orientation, (ratio, composition) in selected.items():
+local_generator = None
+
+for index, (orientation, (ratio, composition)) in enumerate(selected.items()):
     image_path = out_dir / f"{orientation}.png"
 
     if image_path.exists() and image_path.stat().st_size > 0:
@@ -154,7 +165,18 @@ for orientation, (ratio, composition) in selected.items():
         metadata["images"][orientation] = str(image_path)
         continue
 
-    print(f"\nGenerating {orientation} image ({ratio})...")
+    print(f"\nGenerating {orientation} image ({ratio}) with {backend} backend...")
+
+    if backend == "local":
+        if local_generator is None:
+            from local_image import LocalImageGenerator
+            local_generator = LocalImageGenerator(images_cfg)
+        local_prompt = f"{visual_prompt}\n\n{composition} No text, captions, logos or watermarks."
+        local_generator.generate(local_prompt, orientation, image_path, seed_offset=index)
+        metadata["images"][orientation] = str(image_path)
+        metadata_file.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+        print(f"Saved: {image_path}")
+        continue
 
     image_prompt = f"""
 {visual_prompt}

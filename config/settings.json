@@ -5,6 +5,15 @@
     "tts": "gemini-3.8-flash-tts",
     "tts_lite": "gemini-3.8-flash-lite-tts"
   },
+  "images": {
+    "backend": "gemini",
+    "model": "black-forest-labs/FLUX.1-schnell",
+    "steps": 4,
+    "guidance_scale": 0.0,
+    "max_sequence_length": 256,
+    "cpu_offload": true,
+    "seed": null
+  },
   "transcription": {
     "model": "small",
     "device": "cpu",

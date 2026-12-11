@@ -186,7 +186,39 @@ docker compose run --rm pipeline python scripts/upload_youtube.py --video-id VID
 
 Set `youtube.expected_channel_id` in `config/settings.json` to block accidental uploads to the wrong channel, and set `youtube.auto_upload` to `true` if you want `run_pipeline.py` to upload automatically at the end.
 
-## 12. Current scope
+## 12. Local image generation on a Google Cloud GPU VM
+
+Images can be generated locally with FLUX.1-schnell (Apache-2.0, not gated) instead of the paid Gemini image API. Title and visual-prompt text still use Gemini; TTS is unchanged.
+
+Select the backend in `config/settings.json` (`images.backend`: `"gemini"` or `"local"`), or per run with `IMAGE_BACKEND=local` / `--image-backend local`. Local mode needs a CUDA GPU and fails with a clear error otherwise.
+
+Recommended VM: `g2-standard-8` (1x NVIDIA L4 24 GB, 8 vCPU, 32 GB RAM), 200 GB `pd-balanced` boot disk, Ubuntu 22.04 with the Deep Learning VM image (CUDA/driver preinstalled). Use Spot provisioning and stop the VM when idle.
+
+```bash
+gcloud compute instances create marathi-gpu \
+  --zone=asia-southeast1-b \
+  --machine-type=g2-standard-8 \
+  --accelerator=type=nvidia-l4,count=1 \
+  --image-family=common-cu124-ubuntu-2204-py310 \
+  --image-project=deeplearning-platform-release \
+  --boot-disk-size=200GB --boot-disk-type=pd-balanced \
+  --maintenance-policy=TERMINATE \
+  --provisioning-model=SPOT --instance-termination-action=STOP \
+  --metadata=install-nvidia-driver=True
+```
+
+Pick any zone that has L4 capacity (`gcloud compute accelerator-types list --filter="name=nvidia-l4"`). Then on the VM:
+
+```bash
+sudo apt-get install -y ffmpeg
+./setup.sh
+./venv/bin/python -m pip install -r config/requirements-local-image.txt
+IMAGE_BACKEND=local ./run_pipeline.sh "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+Model weights (~34 GB) download once into `models/image/`; keep them on the persistent disk. The model uses CPU offload by default to fit 24 GB; set `images.cpu_offload` to `false` on 40 GB+ GPUs (A100) for speed. Whisper can also use the GPU by setting `transcription.device` to `cuda` and `compute_type` to `float16`.
+
+## 13. Current scope
 
 The pipeline produces a full-length 480p landscape MP4 plus numbered 2–3 minute 480x854 portrait MP4 parts with Marathi narration, alongside landscape and portrait artwork, with optional YouTube upload.
 
