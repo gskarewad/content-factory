@@ -1,0 +1,50 @@
+{
+  "models": {
+    "translation": "gemini-3.5-flash-lite",
+    "refinement": "gemini-3.5-flash",
+    "tts": "gemini-3.8-flash-tts",
+    "tts_lite": "gemini-3.8-flash-lite-tts"
+  },
+  "transcription": {
+    "model": "small",
+    "device": "cpu",
+    "compute_type": "int8"
+  },
+  "output": {
+    "language": "mr",
+    "video_quality": "480p",
+    "formats": [
+      "landscape",
+      "portrait"
+    ],
+    "speech_speed": 1.625
+  },
+  "workflow": {
+    "require_script_approval": false,
+    "require_audio_approval": false
+  },
+  "youtube": {
+    "auto_upload": false,
+    "privacy_status": "private",
+    "category_id": "24",
+    "default_language": "mr",
+    "description_lines": 8,
+    "made_for_kids": false,
+    "age_restricted": false,
+    "paid_promotion": false,
+    "contains_synthetic_media": true,
+    "shorts_schedule": {
+      "enabled": true,
+      "timezone": "Asia/Kolkata",
+      "days_ahead": 1,
+      "start_time": "12:00",
+      "interval_hours": 1
+    },
+    "expected_channel": "AnokhyaGoshti",
+    "expected_channel_id": "UCNHkPZMAMLBuCygneIVtqYQ",
+    "formats": [
+      "landscape",
+      "portrait"
+    ]
+  }
+}

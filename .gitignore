@@ -1,0 +1,32 @@
+# Secrets & local environment files
+.env
+.env_*
+.env.*
+!.env.example
+secrets/*
+!secrets/README.md
+
+# Local Python environment & caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local binaries & temporary files (installed per-machine or via Docker)
+bin/
+tmp/
+
+# Downloaded models & generated pipeline media/state
+models/
+data/
+input/
+output/
+logs/
+
+# Editor & OS files
+*.swp
+*.swo
+*.bak
+*~
+.DS_Store
