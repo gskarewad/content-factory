@@ -1,0 +1,16 @@
+services:
+  pipeline:
+    build: .
+    image: marathi-content-pipeline:latest
+    env_file:
+      - .env
+    working_dir: /app
+    volumes:
+      - ./data:/app/data
+      - ./input:/app/input
+      - ./logs:/app/logs
+      - ./models:/app/models
+      - ./output:/app/output
+      - ./secrets:/app/secrets
+      - ./config/settings.json:/app/config/settings.json
+    init: true

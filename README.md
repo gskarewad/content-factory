@@ -1,0 +1,192 @@
+
+# Marathi Content Pipeline
+
+A local Python pipeline that turns a YouTube video into a Marathi-narrated video.
+
+## 1. What it does
+
+1. Downloads YouTube audio.
+2. Transcribes speech into timestamped text.
+3. Translates and refines the text in Marathi.
+4. Generates Marathi narration using Gemini TTS.
+5. Creates landscape and portrait story images.
+6. Generates a Marathi title and saves it as metadata.
+7. Renders and verifies a 480p landscape video and numbered 2–3 minute portrait parts (`part-1.mp4`, `part-2.mp4`, ...).
+
+## 2. Requirements
+
+- Linux or macOS (or Docker)
+- Python 3.10 (for local setup)
+- FFmpeg and FFprobe (installed on system `PATH` or placed in `bin/`)
+- Internet access
+- Google Gemini API key
+
+## 3. Setup on a new machine
+
+### Option A: Local setup
+
+```bash
+git clone <YOUR_GITHUB_REPO_URL>
+cd marathi-content-pipeline
+
+# Install system FFmpeg (Ubuntu/Debian)
+sudo apt-get update && sudo apt-get install -y ffmpeg
+
+# Create venv, install locked dependencies, initialize DB, and create .env
+./setup.sh
+```
+
+Edit `.env` and set your `GEMINI_API_KEY`.
+
+### Option B: Docker setup
+
+```bash
+git clone <YOUR_GITHUB_REPO_URL>
+cd marathi-content-pipeline
+cp .env.example .env
+# Edit .env and set GEMINI_API_KEY
+docker compose build
+```
+
+## 4. Project layout
+
+| Path | Purpose |
+|---|---|
+| `setup.sh` | Fresh-machine bootstrap script (`venv/`, dependencies, DB, directories) |
+| `venv/`, `bin/` | Local Python environment and optional local FFmpeg binaries |
+| `config/settings.json` | Model, transcription, rendering, and YouTube settings |
+| `config/requirements-lock.txt` | Pinned Python dependencies |
+| `.env` | API credentials (copied from `.env.example`; keep private) |
+| `secrets/` | YouTube OAuth client secret and token (local only; see `secrets/README.md`) |
+| `scripts/` | Scripts for each stage |
+| `input/audio/` | Downloaded source audio |
+| `models/` | Cached `faster-whisper` models (downloaded automatically on first run) |
+| `data/transcripts/` | Transcript text and JSON |
+| `data/translations/` | Marathi and refined scripts |
+| `data/audio/` | Generated narration |
+| `data/images/` | Images, visual prompt, title metadata |
+| `data/video/` | Rendered videos |
+| `data/jobs/`, `logs/` | Job reports, logs, and PID files |
+
+Do not commit `.env`, `venv/`, `secrets/` credentials, `bin/`, `models/`, or generated media in `data/` to source control.
+
+## 5. Run the pipeline
+
+```bash
+./run_pipeline.sh "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+Or with Docker:
+
+```bash
+docker compose run --rm pipeline python scripts/run_pipeline.py "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+The local launcher runs in the background and prints the PID, log path, and monitoring command.
+
+Monitor progress:
+
+```bash
+tail -f logs/PIPELINE_LOG.log
+```
+
+Use the actual log filename printed by the launcher.
+
+## 6. Stage flow and handover
+
+`scripts/run_pipeline.py` controls the order, records stage status, and skips completed outputs when resuming.
+
+Each stage consumes the previous stage's output.
+
+| Stage | Input | Output passed forward |
+|---|---|---|
+| Download | YouTube URL | Audio in `input/audio/` |
+| Transcription | Audio | Timestamped `.txt` and `.json` in `data/transcripts/` |
+| Translation | Transcript | Marathi script in `data/translations/` |
+| Refinement | Marathi script | Refined Marathi script |
+| TTS | Refined script | `marathi-kore-full.wav` in `data/audio/VIDEO_ID/` |
+| Images/title | Refined script | `landscape.png`, `portrait.png`, `story_metadata.json` |
+| Rendering | WAV + images | 480p landscape MP4 and 480x854 portrait parts (`part-1.mp4`, ...) in `data/video/` |
+| Verification | MP4 + narration / manifest | Codec, resolution, duration checks and job report |
+
+The Marathi title is saved in `story_metadata.json` and the job report. It is not overlaid on the image or video.
+
+## 7. Configuration
+
+Edit `config/settings.json` to change model names, transcription settings, quality, or output formats.
+
+Transcription uses faster-whisper `small` on CPU with `int8`. It can take time; sustained high CPU usage means it is working.
+
+The workflow runs unattended, without script or audio approval pauses.
+
+## 8. Resume and troubleshooting
+
+- If interrupted, run the same URL again. Completed stages should be skipped when outputs exist.
+- Check the run's log in `logs/` before restarting.
+- TTS saves chunk progress, so completed chunks can be reused.
+- If TTS stops due to quota, resume when quota is available.
+- Keep a video's `data/` files to reuse completed work.
+- For Gemini authentication errors, check `.env` locally. Never share the API key.
+
+## 9. Main scripts
+
+- `run_pipeline.sh` — background launcher
+- `scripts/run_pipeline.py` — orchestration and resume logic
+- `scripts/transcribe.py` — speech-to-text
+- `scripts/translate.py` — Marathi translation
+- `scripts/refine_marathi.py` — script refinement
+- `scripts/generate_tts.py` — Marathi speech generation
+- `scripts/generate_story_images.py` — images, visual prompt, and title
+- `scripts/render_landscape.py` — landscape rendering
+- `scripts/render_portrait.py` — 2–3 minute vertical portrait parts (`part-1.mp4`, ...)
+- `scripts/verify_video.py` — output verification
+- `scripts/youtube_auth.py` — YouTube OAuth authorization and channel verification
+- `scripts/upload_youtube.py` — upload landscape and portrait videos to YouTube
+
+## 10. Portrait parts (single command)
+
+To generate only the 2–3 minute vertical (`480x854`) numbered parts for an already-processed video:
+
+```bash
+# Local
+./venv/bin/python scripts/render_portrait.py --video-id VIDEO_ID
+
+# Docker
+docker compose run --rm pipeline python scripts/render_portrait.py --video-id VIDEO_ID
+```
+
+Outputs are written to `data/video/VIDEO_ID/portrait/` (`part-1.mp4`, `part-2.mp4`, ..., and `manifest.json`). Each clip cuts at natural audio pauses between 2 and 3 minutes and includes a `"Part N"` label.
+
+## 11. YouTube authentication and upload
+
+1. Place your Google Cloud OAuth Desktop client JSON at `secrets/youtube-client-secret.json`, then authorize your target YouTube channel (stores token in `secrets/youtube-token.json`):
+
+```bash
+./venv/bin/python scripts/youtube_auth.py
+```
+
+When Google asks you to choose an account/channel, select your **target Brand Account channel** rather than your personal named profile. Verify which channel is bound to the saved token at any time:
+
+```bash
+./venv/bin/python scripts/youtube_auth.py --check
+```
+
+2. Upload generated videos (defaults to `private` and uploads both landscape and portrait parts):
+
+```bash
+# Dry run first
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID --dry-run
+
+# Upload (local)
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID
+
+# Upload (Docker)
+docker compose run --rm pipeline python scripts/upload_youtube.py --video-id VIDEO_ID
+```
+
+Set `youtube.expected_channel_id` in `config/settings.json` to block accidental uploads to the wrong channel, and set `youtube.auto_upload` to `true` if you want `run_pipeline.py` to upload automatically at the end.
+
+## 12. Current scope
+
+The pipeline produces a full-length 480p landscape MP4 plus numbered 2–3 minute 480x854 portrait MP4 parts with Marathi narration, alongside landscape and portrait artwork, with optional YouTube upload.
+

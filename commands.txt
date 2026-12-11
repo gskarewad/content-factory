@@ -1,0 +1,40 @@
+## To run the whole pipeline
+  # Local
+    ./run_pipeline.sh "https://www.youtube.com/watch?v=SE-dHQEHZaE"
+    
+    # Docker
+    docker compose run --rm pipeline python scripts/run_pipeline.py
+    "https://www.youtube.com/watch?v=VIDEO_ID"
+
+
+## TO run shorts creater (split video in 2-3 minut ishorts)
+    # Local
+    ./venv/bin/python scripts/render_portrait.py --video-id VIDEO_ID
+
+    # Docker (rebuild image once to include fonts-dejavu-core and the new script)
+    docker compose run --rm pipeline python scripts/render_portrait.py --video-id VIDEO_ID
+
+
+## yt authorization
+   ./venv/bin/python scripts/youtube_auth.py --reset --save-channel-id
+
+agy --conversation=a306c227-03e5-4834-99e3-83459e1d82e9
+
+
+# Preview exact IST & UTC publish times before uploading
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID --dry-run
+
+# Upload with default schedule (tomorrow 12:00 PM IST, +1 hour per Short)
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID
+
+# Optional overrides:
+# Custom start time / interval
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID --shorts-start "2026-12-09 12:00" --shorts-interval-hours 1
+
+# Disable scheduling (keep Shorts private without publishAt)
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID --no-schedule-shorts
+
+
+for v in data/video/*/landscape.mp4; do       vid="$(basename "$(dirname "$v")")";       echo "=== Dry run: $vid ===";       ./venv/bin/python scripts/upload_youtube.py --video-id "$vid";     done
+
+
