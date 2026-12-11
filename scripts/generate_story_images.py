@@ -41,7 +41,10 @@ out_dir = ROOT / "data/images" / video_id
 out_dir.mkdir(parents=True, exist_ok=True)
 
 settings = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+image_api_key = os.environ.get("GEMINI_KEY_IMAGE") or os.environ.get("GEMINI_API_KEY")
+if not image_api_key:
+    raise SystemExit("Set GEMINI_KEY_IMAGE (or GEMINI_API_KEY as a fallback) in .env.")
+client = genai.Client(api_key=image_api_key)
 
 images_cfg = settings.get("images", {})
 backend = args.image_backend or os.environ.get("IMAGE_BACKEND") or images_cfg.get("backend", "gemini")

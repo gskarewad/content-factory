@@ -36,7 +36,7 @@ sudo apt-get update && sudo apt-get install -y ffmpeg
 ./setup.sh
 ```
 
-Edit `.env` and set your `GEMINI_API_KEY`.
+Edit `.env` and set your `GEMINI_API_KEY`. Optionally set `GEMINI_KEY_IMAGE` to use a separate key for the image stage only (title, visual prompt and images); it falls back to `GEMINI_API_KEY` when unset.
 
 ### Option B: Docker setup
 
