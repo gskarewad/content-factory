@@ -90,6 +90,12 @@ Monitor progress:
 tail -f logs/PIPELINE_LOG.log
 ```
 
+To upload videos to youtube channel:
+
+```bash
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID
+```
+
 Use the actual log filename printed by the launcher.
 
 ## 6. Stage flow and handover
@@ -114,6 +120,11 @@ The Marathi title is saved in `story_metadata.json` and the job report. It is no
 ## 7. Configuration
 
 Edit `config/settings.json` to change model names, transcription settings, quality, or output formats.
+
+For Gemini image generation, set `images.gemini_model`. The `--image-model` option
+overrides it when running `scripts/generate_story_images.py` directly. The
+separate `images.model` setting is for the local image backend. Existing images
+are reused on resume; changing the model does not regenerate them.
 
 Transcription uses faster-whisper `small` on CPU with `int8`. It can take time; sustained high CPU usage means it is working.
 

@@ -18,7 +18,7 @@ parser.add_argument("--source", required=True, help="Refined story text file")
 parser.add_argument("--video-id", help="Unique video ID; inferred from filename if omitted")
 parser.add_argument("--opening-chars", type=int, default=3000)
 parser.add_argument("--prompt-model", default="gemini-3.5-flash")
-parser.add_argument("--image-model", default="nano-banana-pro-preview")
+parser.add_argument("--image-model", help="Override the configured Gemini image model")
 parser.add_argument("--orientation", choices=["landscape", "portrait", "both"], default="both")
 parser.add_argument("--image-backend", choices=["gemini", "local"],
                     help="Image backend; defaults to IMAGE_BACKEND env or images.backend in settings.json")
@@ -50,7 +50,10 @@ images_cfg = settings.get("images", {})
 backend = args.image_backend or os.environ.get("IMAGE_BACKEND") or images_cfg.get("backend", "gemini")
 if backend not in ("gemini", "local"):
     raise SystemExit(f"Unknown image backend: {backend}")
-image_model_name = images_cfg.get("model", "local") if backend == "local" else args.image_model
+image_model_name = (
+    images_cfg.get("model", "local") if backend == "local"
+    else args.image_model or images_cfg.get("gemini_model", "nano-banana-pro-preview")
+)
 
 prompt_file = out_dir / "visual_prompt.txt"
 metadata_file = out_dir / "image-generation.json"
@@ -192,7 +195,7 @@ Create a complete, edge-to-edge image. Do not add text or typography.
 """
 
     response = client.models.generate_content(
-        model=args.image_model,
+        model=image_model_name,
         contents=image_prompt,
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
