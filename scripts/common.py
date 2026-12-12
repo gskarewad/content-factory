@@ -1,8 +1,26 @@
 """Shared portability helpers for pipeline scripts."""
 
 import os
+import json
 import shutil
+import subprocess
 from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_settings() -> dict:
+    return json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
+
+
+def ffprobe_duration(path: Path) -> float:
+    result = subprocess.run(
+        [str(resolve_binary("ffprobe", ROOT)), "-v", "error", "-show_entries",
+         "format=duration", "-of", "json", str(path)],
+        capture_output=True, text=True, check=True,
+    )
+    return float(json.loads(result.stdout)["format"]["duration"])
 
 
 def resolve_binary(name: str, root: Path) -> Path:

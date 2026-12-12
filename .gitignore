@@ -8,6 +8,8 @@ secrets/*
 
 # Local Python environment & caches
 venv/
+venv-offline/
+venv-tts/
 .venv/
 __pycache__/
 *.py[cod]

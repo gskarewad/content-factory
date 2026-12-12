@@ -29,6 +29,7 @@
     ],
     "speech_speed": 1.625
   },
+  "offline": {},
   "workflow": {
     "require_script_approval": false,
     "require_audio_approval": false
