@@ -24,7 +24,7 @@ def probe(path: Path) -> dict:
     return json.loads(result.stdout)
 
 
-def verify_one(video: Path, expected_duration: float, width: int, height: int) -> None:
+def verify_one(video: Path, expected_duration: float, width: int, height: int, tolerance: float = 2.0) -> None:
     if not video.is_file() or video.stat().st_size == 0:
         sys.exit(f"FAIL: Missing or empty file: {video}")
 
@@ -45,8 +45,8 @@ def verify_one(video: Path, expected_duration: float, width: int, height: int) -
 
     print(f"File: {video.name} | Video: {video_duration:.2f}s | Expected: {expected_duration:.2f}s | Diff: {difference:.2f}s")
 
-    if difference > 2:
-        sys.exit(f"FAIL: {video.name} duration differs from expected by more than 2 seconds.")
+    if difference > tolerance:
+        sys.exit(f"FAIL: {video.name} duration differs from expected by more than {tolerance:g} seconds.")
 
 
 def main() -> None:
@@ -56,8 +56,12 @@ def main() -> None:
     parser.add_argument("--expected-duration", type=float, help="Expected duration in seconds (alternative to --audio)")
     parser.add_argument("--width", type=int, default=854, help="Expected video width (default: 854)")
     parser.add_argument("--height", type=int, default=480, help="Expected video height (default: 480)")
+    parser.add_argument("--tolerance", type=float, default=2.0, help="Duration tolerance in seconds (default: 2)")
     parser.add_argument("--manifest", help="Portrait manifest.json file to verify all parts")
     args = parser.parse_args()
+
+    if not 0 <= args.tolerance < float("inf"):
+        parser.error("--tolerance must be a nonnegative finite number")
 
     if args.manifest:
         manifest_path = Path(args.manifest).expanduser().resolve()
@@ -74,7 +78,7 @@ def main() -> None:
 
         for part in parts:
             part_path = manifest_path.parent / part["filename"]
-            verify_one(part_path, float(part["duration_seconds"]), width, height)
+            verify_one(part_path, float(part["duration_seconds"]), width, height, args.tolerance)
 
         print(f"PASS: Verified all {len(parts)} portrait video parts.")
         return
@@ -93,7 +97,7 @@ def main() -> None:
     else:
         expected_duration = float(args.expected_duration)
 
-    verify_one(video, expected_duration, args.width, args.height)
+    verify_one(video, expected_duration, args.width, args.height, args.tolerance)
     print("PASS: Video output verified.")
 
 
