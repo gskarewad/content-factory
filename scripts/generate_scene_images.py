@@ -18,16 +18,11 @@ COMPOSITION = {
 }
 
 
-def generate_scenes(video_id, scenes, orientations, config, output_dir, generator_factory):
-    images_cfg = config["images"]
-    expected = []
-    for scene in scenes:
-        if not isinstance(scene.get("prompt"), str) or not scene["prompt"].strip():
-            raise ValueError(f"Scene {scene['index']} has no image prompt")
-        for orientation in orientations:
-            path = output_dir / "scenes" / orientation / f"scene-{scene['index'] + 1:04d}.png"
-            prompt = f"{scene['prompt']}\n\n{COMPOSITION[orientation]} No text, captions, logos or watermarks."
-            signature = {
+def image_signature(scene, orientation, images_cfg):
+    if not isinstance(scene.get("prompt"), str) or not scene["prompt"].strip():
+        raise ValueError(f"Scene {scene['index']} has no image prompt")
+    prompt = f"{scene['prompt']}\n\n{COMPOSITION[orientation]} No text, captions, logos or watermarks."
+    return {
                 "prompt": prompt,
                 "seed": images_cfg["seed"] + scene["index"],
                 "size": images_cfg["sizes"][orientation],
@@ -38,15 +33,28 @@ def generate_scenes(video_id, scenes, orientations, config, output_dir, generato
                 "max_sequence_length": images_cfg["max_sequence_length"],
                 "quantization": images_cfg["quantization"],
                 "dtype": images_cfg["dtype"],
-            }
+    }
+
+
+def image_matches(path, signature):
+    sidecar = path.with_suffix(".json")
+    if path.is_file() and path.stat().st_size and sidecar.is_file():
+        try:
+            return json.loads(sidecar.read_text(encoding="utf-8")) == signature
+        except (ValueError, OSError):
+            return False
+    return False
+
+
+def generate_scenes(video_id, scenes, orientations, config, output_dir, generator_factory):
+    images_cfg = config["images"]
+    expected = []
+    for scene in scenes:
+        for orientation in orientations:
+            path = output_dir / "scenes" / orientation / f"scene-{scene['index'] + 1:04d}.png"
+            signature = image_signature(scene, orientation, images_cfg)
             sidecar = path.with_suffix(".json")
-            valid = False
-            if path.is_file() and path.stat().st_size and sidecar.is_file():
-                try:
-                    valid = json.loads(sidecar.read_text(encoding="utf-8")) == signature
-                except (ValueError, OSError):
-                    valid = False
-            expected.append((orientation, path, sidecar, signature, valid))
+            expected.append((orientation, path, sidecar, signature, image_matches(path, signature)))
     generator = None
     try:
         for orientation, path, sidecar, signature, valid in expected:
