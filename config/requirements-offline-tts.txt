@@ -1,0 +1,2 @@
+# Marathi number normalization; GPU model dependencies are added by offline setup.
+indic-num2words==1.3.2
