@@ -294,3 +294,77 @@ Model weights (~34 GB) download once into `models/image/`; keep them on the pers
 
 The pipeline produces a full-length 480p landscape MP4 plus numbered 2–3 minute 480x854 portrait MP4 parts with Marathi narration, alongside landscape and portrait artwork, with optional YouTube upload.
 
+## 14. Local voice and multi-scene images
+
+The separate offline-generation flow keeps Gemini for translation, Marathi script refinement, titles and scene prompts.
+It uses local Indic Parler-TTS and FLUX.1-schnell for narration and scene images, then renders animated stills with
+crossfades. **The complete workflow is not air-gapped**: source download, Gemini and optional YouTube upload require
+internet access. Local model inference uses cached files with Hugging Face offline mode enabled.
+
+The target is Linux with an NVIDIA GPU of approximately 24 GB VRAM, 32 GB RAM, Python 3.10, a CUDA 12.4-compatible
+driver and substantial free disk space. Local model inference, performance and dependencies have **not yet been verified
+on the target GPU**. Listen to the samples and check model and reference-voice licenses before publishing or monetizing.
+
+```bash
+# On the target machine, with internet access:
+./setup_offline.sh
+
+# Test voice and image settings, then review output/tts-test/ and output/image-test/:
+./venv-tts/bin/python scripts/bench_tts.py
+./venv-offline/bin/python scripts/bench_images.py --quantization nf4
+
+# Preview without downloading or running models:
+./venv-offline/bin/python scripts/run_pipeline_offline.py "https://www.youtube.com/watch?v=VIDEO_ID" --dry-run
+
+# Start the full flow in the background:
+./run_pipeline_offline.sh "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+The setup uses separate `venv-offline` and `venv-tts` environments because Parler-TTS pins an older Transformers
+version. Model files are cached under `models/tts`, `models/image` and `models/faster-whisper`. It checks the Python
+dependencies and caches the pinned default primary models; it does not install or download the gated IndicF5 fallback.
+If setup fails on a dependency, driver or model download, correct the reported error before running the pipeline.
+The benchmark outputs must be reviewed by a native Marathi listener and for visual quality. Gender selection is a
+pitch heuristic, not a reliable gender detector; set an explicit voice when it chooses poorly.
+
+Override only the needed values in the `offline` object of `config/settings.json`. For example:
+
+```json
+{
+  "offline": {
+    "tts": {"gender": "female", "speech_speed": 1.0},
+    "scenes": {"seconds_per_image": 30},
+    "images": {"quantization": "nf4", "cpu_offload": false},
+    "render": {"workers": 2, "transition_seconds": 0.8}
+  }
+}
+```
+
+The example is an excerpt: preserve the other top-level settings when editing the actual file. When
+`offline.tts.speech_speed` is `null`, `output.speech_speed` applies; the existing value of 1.625 may be too fast for
+local speech. The default opening scene target is 10 seconds, followed by 25 seconds. Scene durations follow utterance
+boundaries and may exceed the configured maximum when a single utterance or the final tail cannot be split. Rendering
+defaults to 854x480 landscape and 480x854 portrait. The 2–3 minute portrait parts cut at scene boundaries; if no
+valid boundary fits, rendering fails rather than silently dropping audio.
+
+Outputs use `VIDEO_ID-offline`: see `data/jobs/VIDEO_ID-offline.json`, `data/audio/VIDEO_ID-offline/`,
+`data/images/VIDEO_ID-offline/` and `data/video/VIDEO_ID-offline/`. Source transcript and Gemini translation/refinement
+files are shared with the online flow. Do not run both flows concurrently for the same source. The offline GPU lock
+coordinates offline jobs only; it does not reserve the GPU from the online local-image backend or other processes.
+Repeat the same command to resume. Image sidecars allow individual scenes to be regenerated; scene-setting changes
+rebuild prompts and affected images. TTS refuses to reuse progress when its script, voice, speed or model changes:
+preserve or move the old offline audio directory before starting a new version. Forced reruns of existing shared
+transcription/translation/refinement files are refused to avoid overwriting online outputs.
+
+`youtube.auto_upload` applies to both flows and is `false` in the default configuration. To inspect an offline upload
+without publishing:
+
+```bash
+./venv-offline/bin/python scripts/upload_youtube.py --video-id VIDEO_ID-offline --dry-run
+```
+
+The model cards identify Indic Parler-TTS and FLUX.1-schnell as Apache-2.0. The optional gated IndicF5 model reports
+MIT terms but also requires a separately licensed reference voice and additional dependencies. License review and
+approval have not been completed; see `config/offline-models.lock.json`. YouTube policies and source-material rights
+also apply.
+

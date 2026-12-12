@@ -1,6 +1,9 @@
 ## To run the whole pipeline
   # Local
     ./run_pipeline.sh "https://www.youtube.com/watch?v=SE-dHQEHZaE"
+
+  # Local speech and images, Gemini text (requires setup_offline.sh and target GPU)
+    ./run_pipeline_offline.sh "https://www.youtube.com/watch?v=VIDEO_ID"
     
     # Docker
     docker compose run --rm pipeline python scripts/run_pipeline.py
