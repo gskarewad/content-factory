@@ -44,11 +44,14 @@ class GeminiSceneTest(unittest.TestCase):
                      "shot": "wide", "summary": "walk"}
             valid = {**entry, "characters": ["c1"]}
             with patch.object(scene_prompts, "request_json", side_effect=[
-                {"scenes": [entry]}, {"scenes": [valid]}
+                {"scenes": [entry]}, {"scenes": [valid]}, {"scenes": [valid]}
             ]) as request:
                 scene_prompts.create_scene_prompts("id-offline", timeline, bible, output, settings, object())
                 scene_prompts.create_scene_prompts("id-offline", timeline, bible, output, settings, object())
-            self.assertEqual(request.call_count, 2)
+                self.assertEqual(request.call_count, 2)
+                settings["offline"] = {"scenes": {"seconds_per_image": 30}}
+                scene_prompts.create_scene_prompts("id-offline", timeline, bible, output, settings, object())
+            self.assertEqual(request.call_count, 3)
             scene = json.loads(output.read_text())["scenes"][0]
             self.assertIn("red coat", scene["prompt"])
             self.assertEqual(scene["characters"], ["c1"])

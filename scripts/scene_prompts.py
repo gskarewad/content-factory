@@ -25,8 +25,11 @@ def create_scene_prompts(video_id, timeline_path, bible_path, output_path, setti
     if output_path.exists():
         data = json.loads(output_path.read_text(encoding="utf-8"))
         if data.get("signature") != signature:
-            raise RuntimeError("Scene prompt progress does not match the inputs or configuration")
+            print("Scene inputs changed; rebuilding the scene plan and prompts.", flush=True)
+            data = None
     else:
+        data = None
+    if data is None:
         data = {"version": 1, "video_id": video_id, "total_seconds": timeline["total_seconds"],
                 "signature": signature,
                 "scenes": plan_scenes(timeline["utterances"], timeline["total_seconds"], cfg["scenes"])}

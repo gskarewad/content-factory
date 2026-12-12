@@ -39,7 +39,7 @@ def save_json(path, data):
 def create_bible(source, video_id, output_dir, settings, client):
     cfg = load_offline(settings)
     model = settings["models"]["refinement"]
-    signature = stage_signature("story_bible", cfg["scenes"], [source],
+    signature = stage_signature("story_bible", {"bible_chunk_chars": cfg["scenes"]["bible_chunk_chars"]}, [source],
                                 {"model": model, "style": cfg["images"]["style_prompt"], "version": 1})
     progress_path = output_dir / "bible-progress.json"
     if progress_path.exists():

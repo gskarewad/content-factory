@@ -55,6 +55,8 @@ def run_stage(job, job_path, cfg, stage, command, outputs, inputs, options, forc
     signature = stage_signature(stage, options, inputs)
     previous = job["stages"].get(stage, {})
     complete = all(exists(path) for path in outputs)
+    if force and legacy and complete:
+        raise RuntimeError(f"Cannot force {stage}: its output is shared with the online flow")
     if not force and complete and (legacy or previous.get("signature") == signature):
         skip_stage(stage, ", ".join(map(str, outputs)), job, job_path)
         job["stages"][stage]["signature"] = signature
@@ -158,7 +160,8 @@ def main():
         execute("refinement", "refine_marathi.py", [translated], [refined], [translated],
                 {"model": settings["models"]["refinement"]}, legacy=True)
         execute("story_bible", "story_bible.py", ["--source", refined, "--video-id", identifier],
-                [bible], [refined], {"scenes": cfg["scenes"], "style": cfg["images"]["style_prompt"],
+                [bible], [refined], {"bible_chunk_chars": cfg["scenes"]["bible_chunk_chars"],
+                                     "style": cfg["images"]["style_prompt"],
                                      "model": settings["models"]["refinement"]})
         execute("tts", "generate_tts_offline.py", [refined, "--video-id", identifier, "--source-audio", audio],
                 [narration, timeline], [refined, audio], {"tts": cfg["tts"], "output": settings.get("output", {})})
