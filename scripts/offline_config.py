@@ -12,6 +12,7 @@ DEFAULTS = {
     "tts": {
         "engine": "indic_parler",
         "model": "ai4bharat/indic-parler-tts",
+        "revision": None,
         "gender": "auto",
         "speakers": {"female": "Sunita", "male": "Sanjay"},
         "description": "A clear, expressive Marathi narration in a natural speaking voice.",
@@ -30,6 +31,7 @@ DEFAULTS = {
     },
     "images": {
         "model": "black-forest-labs/FLUX.1-schnell",
+        "revision": None,
         "steps": 4,
         "guidance_scale": 0.0,
         "max_sequence_length": 256,
