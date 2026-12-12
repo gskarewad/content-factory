@@ -27,6 +27,18 @@ def _interpreter(cfg, stage):
     return path if path.is_absolute() else ROOT / path
 
 
+def _warn_unverified_licenses(cfg):
+    lock_path = ROOT / "config" / "offline-models.lock.json"
+    models = json.loads(lock_path.read_text(encoding="utf-8"))["models"]
+    for kind in ("tts", "images"):
+        config = cfg[kind]
+        match = next((item for item in models if item["id"] == config["model"]
+                      and item["revision"] == config["revision"]), None)
+        if not match or match.get("commercial_ok") is not True:
+            print(f"WARNING: License approval is not recorded for {config['model']} "
+                  f"at revision {config['revision']}; review before publication.", file=sys.stderr, flush=True)
+
+
 def _all_images_exist(scenes_path, image_dir, formats, image_cfg):
     if not exists(scenes_path):
         return False
@@ -68,6 +80,7 @@ def main():
     args = parser.parse_args()
     settings = load_settings()
     cfg = load_offline(settings)
+    _warn_unverified_licenses(cfg)
     formats = args.formats or settings.get("output", {}).get("formats", ["landscape"])
     if not formats or any(value not in ("landscape", "portrait") for value in formats):
         parser.error("output.formats must contain landscape and/or portrait")

@@ -8,11 +8,11 @@ from pathlib import Path
 
 
 DEFAULTS = {
-    "python": {},
+    "python": {"tts": "venv-tts/bin/python"},
     "tts": {
         "engine": "indic_parler",
         "model": "ai4bharat/indic-parler-tts",
-        "revision": None,
+        "revision": "660bc53c64ae83150613264111708a0465211237",
         "gender": "auto",
         "speakers": {"female": "Sunita", "male": "Sanjay"},
         "description": "A clear, expressive Marathi narration in a natural speaking voice.",
@@ -31,7 +31,7 @@ DEFAULTS = {
     },
     "images": {
         "model": "black-forest-labs/FLUX.1-schnell",
-        "revision": None,
+        "revision": "169573f54945f633efbe126a40a5676b4228363c",
         "steps": 4,
         "guidance_scale": 0.0,
         "max_sequence_length": 256,
@@ -77,7 +77,11 @@ def _merge(default, override, prefix="offline"):
     for key, value in override.items():
         if key not in default:
             raise ValueError(f"Unknown configuration key: {prefix}.{key}")
-        if isinstance(default[key], dict) and default[key]:
+        if prefix == "offline" and key == "python":
+            if not isinstance(value, dict) or any(not isinstance(path, str) for path in value.values()):
+                raise ValueError("offline.python must map stage names to interpreter paths")
+            result[key].update(value)
+        elif isinstance(default[key], dict) and default[key]:
             result[key] = _merge(default[key], value, f"{prefix}.{key}")
         else:
             result[key] = copy.deepcopy(value)

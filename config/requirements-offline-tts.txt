@@ -1,2 +1,5 @@
-# Marathi number normalization; GPU model dependencies are added by offline setup.
+# Separate TTS environment: Parler currently pins transformers 4.46.1.
 indic-num2words==1.3.2
+numpy==1.26.4
+soundfile
+git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68

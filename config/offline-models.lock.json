@@ -1,0 +1,31 @@
+{
+  "models": [
+    {
+      "id": "ai4bharat/indic-parler-tts",
+      "kind": "tts",
+      "revision": "660bc53c64ae83150613264111708a0465211237",
+      "license": "Apache-2.0",
+      "commercial_ok": null,
+      "verified_by": null,
+      "notes": "Model card states Apache-2.0; human review required before publication."
+    },
+    {
+      "id": "ai4bharat/IndicF5",
+      "kind": "tts-fallback",
+      "revision": "fb652a96e508091045890dae5bb99fe511facbcf",
+      "license": "MIT",
+      "commercial_ok": null,
+      "verified_by": null,
+      "notes": "Gated repository; review model terms and reference voice rights before publication."
+    },
+    {
+      "id": "black-forest-labs/FLUX.1-schnell",
+      "kind": "image",
+      "revision": "169573f54945f633efbe126a40a5676b4228363c",
+      "license": "Apache-2.0",
+      "commercial_ok": null,
+      "verified_by": null,
+      "notes": "Model card states Apache-2.0; human review required before publication."
+    }
+  ]
+}
