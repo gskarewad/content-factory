@@ -72,6 +72,11 @@ Do not commit `.env`, `venv/`, `secrets/` credentials, `bin/`, `models/`, or gen
 
 ## 5. Run the pipeline
 
+```
+bash
+source /home/palak/marathi-content-pipeline/venv/bin/activate
+```
+
 ```bash
 ./run_pipeline.sh "https://www.youtube.com/watch?v=VIDEO_ID"
 ```
@@ -98,11 +103,43 @@ To upload videos to youtube channel:
 
 Use the actual log filename printed by the launcher.
 
+### Test a short audio section
+
+Run only transcription, translation, refinement, and narration for the first
+three minutes (180 seconds):
+
+```bash
+./venv/bin/python scripts/test_audio_sample.py "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+Or use an already-downloaded audio file, select another section, and optionally
+override the narrator voice:
+
+```bash
+./venv/bin/python scripts/test_audio_sample.py input/audio/FILE.wav --start 60 --seconds 120 --voice Charon
+```
+
+`--start` and `--seconds` are in seconds. Each run prints a new directory under
+`data/audio-tests/` containing the source clip, scripts, progress, and
+`marathi-kore-full.wav`. It does not generate images or video or overwrite
+full-pipeline outputs. The existing speech speed and shared TTS quota apply.
+If quota prevents completion, the script prints a command to resume TTS in the
+same directory. URL inputs use the normal downloader, which may download the
+whole source audio before extracting the selected section; a local file avoids
+another download.
+
+`source.wav` is the original-language clip, not the generated narration. If
+voice analysis fails, use the printed retry command and add `--voice Kore` or
+`--voice Charon` to skip automatic voice selection. This reuses the sample's
+existing Marathi script.
+
 ## 6. Stage flow and handover
 
 `scripts/run_pipeline.py` controls the order, records stage status, and skips completed outputs when resuming.
 
 Each stage consumes the previous stage's output.
+Translation and refinement use conversational Marathi with familiar English
+words where they sound natural, while preserving the story.
 
 | Stage | Input | Output passed forward |
 |---|---|---|
@@ -110,7 +147,7 @@ Each stage consumes the previous stage's output.
 | Transcription | Audio | Timestamped `.txt` and `.json` in `data/transcripts/` |
 | Translation | Transcript | Marathi script in `data/translations/` |
 | Refinement | Marathi script | Refined Marathi script |
-| TTS | Refined script | `marathi-kore-full.wav` in `data/audio/VIDEO_ID/` |
+| TTS | Refined script + original audio | `marathi-kore-full.wav` in `data/audio/VIDEO_ID/` |
 | Images/title | Refined script | `landscape.png`, `portrait.png`, `story_metadata.json` |
 | Rendering | WAV + images | 480p landscape MP4 and 480x854 portrait parts (`part-1.mp4`, ...) in `data/video/` |
 | Verification | MP4 + narration / manifest | Codec, resolution, duration checks and job report |
@@ -130,11 +167,35 @@ Transcription uses faster-whisper `small` on CPU with `int8`. It can take time; 
 
 The workflow runs unattended, without script or audio approval pauses.
 
+For new TTS runs, the pipeline sends three short samples of the original audio
+to the configured refinement model to estimate the primary narrator's audible
+voice presentation. It uses `Kore` for feminine or uncertain results and
+`Charon` for masculine results; this is not a determination of gender identity.
+It also sends the refined script to that model to plan context-aware delivery.
+The TTS model and configured speech speed are unchanged. TTS requests retain the
+existing 7,000-character limit; this is not a 5,000–6,000-token guarantee.
+Voice analysis and delivery planning make additional refinement-model API
+requests and may incur separate usage or quota charges.
+
+To skip original-audio analysis, optionally add a `tts` object in
+`config/settings.json` with `"voice_override": "Kore"` (or another supported
+voice). `feminine_voice` and `masculine_voice` in the same object override the
+automatic choices. When calling `scripts/generate_tts.py` directly, pass
+`--source-audio PATH` for automatic selection or `--voice VOICE` for an
+override. Without either, the default voice is used with a warning.
+
 ## 8. Resume and troubleshooting
 
 - If interrupted, run the same URL again. Completed stages should be skipped when outputs exist.
 - Check the run's log in `logs/` before restarting.
 - TTS saves chunk progress, so completed chunks can be reused.
+- TTS progress from before context-aware narration cannot be safely resumed.
+  Keep the old audio folder and use a separate video ID/output folder for a new
+  run. Progress also rejects changed scripts, source audio, models, or voices.
+- Translation and refinement progress created before the conversational
+  Marathi-English update cannot be resumed safely. Rename the corresponding
+  `.progress.json` or `.refine-progress.json` file before restarting that
+  stage. Existing completed outputs remain unchanged and are reused on resume.
 - If TTS stops due to quota, resume when quota is available.
 - Keep a video's `data/` files to reuse completed work.
 - For Gemini authentication errors, check `.env` locally. Never share the API key.

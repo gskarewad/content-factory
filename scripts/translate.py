@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -21,6 +22,7 @@ client = genai.Client(api_key=API_KEY)
 MODEL = CONFIG["models"]["translation"]
 FALLBACK_MODEL = "gemini-3.1-flash-lite"
 MAX_CHARS = 10000
+PROMPT_VERSION = 2
 
 
 def split_text(text, max_chars=MAX_CHARS):
@@ -67,12 +69,15 @@ Rules:
 1. Preserve the complete meaning and every story detail.
 2. Do not summarize, shorten, or omit anything.
 3. Use natural spoken Marathi suitable for narration.
-4. Write Marathi in Devanagari script.
+4. Write primarily in Marathi Devanagari script.
 5. Preserve character names and their consistency.
 6. Translate dialogue naturally, retaining the speaker's personality.
-7. Avoid awkward literal translations and unnecessary English words.
-8. Do not add explanations, headings, or translator comments.
-9. Return only the translated Marathi text.
+7. Use common English words naturally when Marathi speakers would use them,
+   but do not force English into every sentence. Prefer Devanagari spellings
+   when they make pronunciation clearer.
+9. Correct grammer and awkward phrasing.
+9. Do not add explanations, headings, or translator comments.
+10. Return only the translated Marathi text.
 
 This is part {batch_number} of {total_batches}.
 Maintain consistency with the surrounding story.
@@ -113,7 +118,7 @@ SOURCE TEXT:
                 time.sleep(3 * (attempt + 1))
 
 
-def translate_file(input_path):
+def translate_file(input_path, output_dir=None):
     input_path = Path(input_path).expanduser().resolve()
 
     if not input_path.is_file():
@@ -123,7 +128,7 @@ def translate_file(input_path):
     if not source:
         raise ValueError("Input transcript is empty")
 
-    output_dir = ROOT / "data" / "translations"
+    output_dir = Path(output_dir).expanduser().resolve() if output_dir else ROOT / "data" / "translations"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     stem = input_path.stem
@@ -131,12 +136,18 @@ def translate_file(input_path):
     output_path = output_dir / f"{stem}_marathi.txt"
 
     chunks = split_text(source)
+    source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
 
     if progress_path.exists():
         progress = json.loads(progress_path.read_text(encoding="utf-8"))
-        if progress.get("source") != str(input_path) or progress.get("total") != len(chunks):
+        if (
+            progress.get("source") != str(input_path)
+            or progress.get("source_hash") != source_hash
+            or progress.get("prompt_version") != PROMPT_VERSION
+            or progress.get("total") != len(chunks)
+        ):
             raise RuntimeError(
-                "Existing progress does not match this input. "
+                "Existing progress does not match this input or translation style. "
                 "Rename or remove the old progress file before starting again."
             )
         translations = progress["translations"]
@@ -159,6 +170,8 @@ def translate_file(input_path):
 
         progress = {
             "source": str(input_path),
+            "source_hash": source_hash,
+            "prompt_version": PROMPT_VERSION,
             "model": MODEL,
             "total": len(chunks),
             "translations": translations
@@ -186,6 +199,7 @@ if __name__ == "__main__":
         description="Translate an English/Hindi transcript into Marathi"
     )
     parser.add_argument("input", help="Path to the transcript TXT file")
+    parser.add_argument("--output-dir", help="Directory for translation and progress files")
     args = parser.parse_args()
 
-    translate_file(args.input)
+    translate_file(args.input, args.output_dir)

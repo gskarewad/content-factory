@@ -211,7 +211,7 @@ def main():
         else:
             run_command(
                 [PYTHON, ROOT / "scripts" / "generate_tts.py",
-                 refined, "--video-id", video_id],
+                 refined, "--video-id", video_id, "--source-audio", audio],
                 "tts", job, job_path
             )
             if not exists(narration):
@@ -325,6 +325,7 @@ def main():
         if "portrait" in formats:
             print(f"PORTRAIT PARTS: {portrait_dir}", flush=True)
         print(f"JOB REPORT: {job_path}", flush=True)
+        print(f"YOUTUBE UPLOAD COMMAND: ./scripts/upload_youtube.py --video-id {video_id}", flush=True)
 
     except Exception as error:
         job["status"] = "failed"

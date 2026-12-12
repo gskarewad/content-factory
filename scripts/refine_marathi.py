@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -22,6 +23,7 @@ client = genai.Client(api_key=API_KEY)
 
 MODEL = CONFIG["models"]["refinement"]
 MAX_CHARS = 10000
+PROMPT_VERSION = 2
 
 
 def split_text(text):
@@ -74,7 +76,10 @@ IMPORTANT RULES:
 6. Maintain character names and terminology consistently.
 7. Avoid overly formal or literary Marathi.
 8. Do not introduce new events, facts or interpretations.
-9. Keep the Marathi Devanagari script.
+9. Keep the script primarily in Marathi Devanagari. Use familiar English words
+   naturally where Marathi speakers would use them, without forcing them into
+   every sentence. Prefer Devanagari spellings when pronunciation is clearer,
+   and use names and terminology consistently.
 10. Return only the refined Marathi text.
 
 This is part {batch_number} of {total_batches}.
@@ -113,7 +118,7 @@ MARATHI TEXT:
             time.sleep(3 * (attempt + 1))
 
 
-def refine_file(input_path):
+def refine_file(input_path, output_dir=None):
     input_path = Path(input_path).expanduser().resolve()
 
     if not input_path.is_file():
@@ -123,7 +128,7 @@ def refine_file(input_path):
     if not source:
         raise ValueError("Input Marathi script is empty")
 
-    output_dir = ROOT / "data" / "translations"
+    output_dir = Path(output_dir).expanduser().resolve() if output_dir else ROOT / "data" / "translations"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     stem = input_path.stem
@@ -131,6 +136,7 @@ def refine_file(input_path):
     output_path = output_dir / f"{stem}_refined.txt"
 
     chunks = split_text(source)
+    source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
 
     if progress_path.exists():
         progress = json.loads(
@@ -139,10 +145,12 @@ def refine_file(input_path):
 
         if (
             progress.get("source") != str(input_path)
+            or progress.get("source_hash") != source_hash
+            or progress.get("prompt_version") != PROMPT_VERSION
             or progress.get("total") != len(chunks)
         ):
             raise RuntimeError(
-                "Existing progress does not match this input. "
+                "Existing progress does not match this input or refinement style. "
                 "Rename or remove the old progress file before restarting."
             )
 
@@ -166,6 +174,8 @@ def refine_file(input_path):
 
         progress = {
             "source": str(input_path),
+            "source_hash": source_hash,
+            "prompt_version": PROMPT_VERSION,
             "model": MODEL,
             "total": len(chunks),
             "results": results
@@ -193,6 +203,7 @@ if __name__ == "__main__":
         description="Refine translated Marathi for natural narration"
     )
     parser.add_argument("input", help="Path to translated Marathi TXT file")
+    parser.add_argument("--output-dir", help="Directory for refined text and progress files")
     args = parser.parse_args()
 
-    refine_file(args.input)
+    refine_file(args.input, args.output_dir)

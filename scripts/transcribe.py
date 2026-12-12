@@ -14,7 +14,7 @@ def load_transcription_config() -> dict:
     return json.loads(SETTINGS_FILE.read_text(encoding="utf-8")).get("transcription", {})
 
 
-def transcribe(audio_path):
+def transcribe(audio_path, output_dir=None):
     audio_path = Path(audio_path).expanduser().resolve()
 
     if not audio_path.is_file():
@@ -39,7 +39,7 @@ def transcribe(audio_path):
         segment.text.strip() for segment in segments
     ).strip()
 
-    output_dir = ROOT / "data" / "transcripts"
+    output_dir = Path(output_dir).expanduser().resolve() if output_dir else ROOT / "data" / "transcripts"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     stem = audio_path.stem
@@ -69,6 +69,7 @@ def transcribe(audio_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("audio", help="Path to input audio file")
+    parser.add_argument("--output-dir", help="Directory for transcript files")
     args = parser.parse_args()
 
-    transcribe(args.audio)
+    transcribe(args.audio, args.output_dir)
