@@ -29,7 +29,11 @@
     ],
     "speech_speed": 1.625
   },
-  "offline": {},
+  "offline": {
+    "gpu": {
+      "profile": "t4"
+    }
+  },
   "workflow": {
     "require_script_approval": false,
     "require_audio_approval": false

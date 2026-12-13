@@ -302,8 +302,8 @@ crossfades. **The complete workflow is not air-gapped**: source download, Gemini
 internet access. Local model inference uses cached files with Hugging Face offline mode enabled.
 
 The target is Linux with an NVIDIA GPU of approximately 24 GB VRAM, 32 GB RAM, Python 3.10, a CUDA 12.4-compatible
-driver and substantial free disk space. Local model inference, performance and dependencies have **not yet been verified
-on the target GPU**. Listen to the samples and check model and reference-voice licenses before publishing or monetizing.
+driver and substantial free disk space. The T4 profile has been verified on a 15 GB Tesla T4 with CPU offloading and
+NF4 quantization. Listen to the samples and check model and reference-voice licenses before publishing or monetizing.
 
 For an NVIDIA T4 (16 GB VRAM), use a machine with substantial system RAM (52 GB recommended) and set the profile
 **before running setup**, by adding `"gpu": {"profile": "t4"}` inside the existing `"offline"` object in
@@ -314,6 +314,10 @@ generation fails or runs out of memory, report the error rather than assuming th
 
 ```bash
 # On the target machine, with internet access:
+cp .env.example .env
+# Edit .env and set GEMINI_API_KEY and an authorized HF_TOKEN.
+# For gated TTS access, accept/request access at:
+# https://huggingface.co/ai4bharat/indic-parler-tts
 ./setup_offline.sh
 
 # Test voice and image settings, then review output/tts-test/ and output/image-test/:
@@ -328,9 +332,10 @@ generation fails or runs out of memory, report the error rather than assuming th
 ```
 
 The setup uses separate `venv-offline` and `venv-tts` environments because Parler-TTS pins an older Transformers
-version. Model files are cached under `models/tts`, `models/image` and `models/faster-whisper`. It checks the Python
-dependencies and caches the pinned default primary models; it does not install or download the gated IndicF5 fallback.
-If setup fails on a dependency, driver or model download, correct the reported error before running the pipeline.
+version. `setup_offline.sh` loads `.env`, checks the GPU profile, installs matching CUDA 12.4 PyTorch and torchaudio
+packages, validates dependencies, and caches the pinned default primary models under `models/tts`, `models/image` and
+`models/faster-whisper`. It does not install or download the gated IndicF5 fallback. If setup fails on a dependency,
+driver or model download, correct the reported error before running the pipeline.
 The benchmark outputs must be reviewed by a native Marathi listener and for visual quality. Gender selection is a
 pitch heuristic, not a reliable gender detector; set an explicit voice when it chooses poorly.
 

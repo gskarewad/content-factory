@@ -4,6 +4,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
+if [[ -f "$ROOT/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "$ROOT/.env"
+    set +a
+fi
+
 if command -v python3.10 >/dev/null 2>&1; then
     PYTHON_SYS="$(command -v python3.10)"
 else
@@ -28,17 +35,21 @@ fi
 echo "GPU profile: $PROFILE; detected VRAM: ${VRAM_MIB} MiB."
 echo "Using PyTorch 2.5.1 CUDA 12.4 wheels; ensure the installed NVIDIA driver supports CUDA 12.4."
 for ENV_DIR in venv-offline venv-tts; do
-    if [[ ! -x "$ROOT/$ENV_DIR/bin/python" ]]; then
+    if [[ ! -x "$ROOT/$ENV_DIR/bin/python" || ! -x "$ROOT/$ENV_DIR/bin/pip" ]]; then
+        if [[ -d "$ROOT/$ENV_DIR" ]]; then
+            rm -rf "$ROOT/$ENV_DIR"
+        fi
         "$PYTHON_SYS" -m venv "$ROOT/$ENV_DIR"
     fi
 done
 
 "$ROOT/venv-offline/bin/python" -m pip install -r config/requirements-lock.txt
-for ENV_DIR in venv-offline venv-tts; do
-    "$ROOT/$ENV_DIR/bin/python" -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
-done
 "$ROOT/venv-offline/bin/python" -m pip install -r config/requirements-offline.txt
 "$ROOT/venv-tts/bin/python" -m pip install -r config/requirements-offline-tts.txt
+for ENV_DIR in venv-offline venv-tts; do
+    "$ROOT/$ENV_DIR/bin/python" -m pip install --upgrade --force-reinstall \
+        torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+done
 "$ROOT/venv-offline/bin/python" -m pip check
 "$ROOT/venv-tts/bin/python" -m pip check
 
