@@ -305,13 +305,20 @@ The target is Linux with an NVIDIA GPU of approximately 24 GB VRAM, 32 GB RAM, P
 driver and substantial free disk space. Local model inference, performance and dependencies have **not yet been verified
 on the target GPU**. Listen to the samples and check model and reference-voice licenses before publishing or monetizing.
 
+For an NVIDIA T4 (16 GB VRAM), use a machine with substantial system RAM (52 GB recommended) and set the profile
+**before running setup**, by adding `"gpu": {"profile": "t4"}` inside the existing `"offline"` object in
+`config/settings.json`. The T4 profile uses float16, NF4 quantization, CPU offloading, 1024x576 / 576x1024
+images and a 12 GiB free-VRAM preflight. Existing explicit offline settings override profile defaults. Model loading,
+memory use, image quality and runtime on T4 are **unverified**; float16 can affect image quality. If setup, loading or
+generation fails or runs out of memory, report the error rather than assuming this profile guarantees a fit.
+
 ```bash
 # On the target machine, with internet access:
 ./setup_offline.sh
 
 # Test voice and image settings, then review output/tts-test/ and output/image-test/:
 ./venv-tts/bin/python scripts/bench_tts.py
-./venv-offline/bin/python scripts/bench_images.py --quantization nf4
+./venv-offline/bin/python scripts/bench_images.py
 
 # Preview without downloading or running models:
 ./venv-offline/bin/python scripts/run_pipeline_offline.py "https://www.youtube.com/watch?v=VIDEO_ID" --dry-run

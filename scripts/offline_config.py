@@ -66,7 +66,21 @@ DEFAULTS = {
         "landscape_size": [854, 480],
         "portrait_size": [480, 854],
     },
-    "gpu": {"min_free_vram_gb": 20},
+    "gpu": {"profile": "standard", "min_free_vram_gb": 20},
+}
+
+GPU_PROFILES = {
+    "standard": {},
+    "t4": {
+        "tts": {"dtype": "float16"},
+        "images": {
+            "dtype": "float16",
+            "quantization": "nf4",
+            "cpu_offload": True,
+            "sizes": {"landscape": [1024, 576], "portrait": [576, 1024]},
+        },
+        "gpu": {"min_free_vram_gb": 12},
+    },
 }
 
 
@@ -89,7 +103,17 @@ def _merge(default, override, prefix="offline"):
 
 
 def load_offline(settings: dict) -> dict:
-    cfg = _merge(DEFAULTS, settings.get("offline", {}))
+    offline = settings.get("offline", {})
+    if not isinstance(offline, dict):
+        raise ValueError("offline must be an object")
+    gpu = offline.get("gpu", {})
+    if not isinstance(gpu, dict):
+        raise ValueError("offline.gpu must be an object")
+    profile = gpu.get("profile", "standard")
+    if not isinstance(profile, str) or profile not in GPU_PROFILES:
+        raise ValueError("offline.gpu.profile must be standard or t4")
+    defaults = _merge(DEFAULTS, GPU_PROFILES[profile])
+    cfg = _merge(defaults, offline)
     tts, scenes, render = cfg["tts"], cfg["scenes"], cfg["render"]
     speed = tts["speech_speed"]
     if speed is None:

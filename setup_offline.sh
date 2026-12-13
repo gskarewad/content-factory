@@ -4,21 +4,28 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-if ! command -v nvidia-smi >/dev/null 2>&1; then
-    echo "ERROR: NVIDIA driver and nvidia-smi are required." >&2
-    exit 1
-fi
-VRAM_MIB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -n 1 | tr -d ' ')"
-if [[ ! "$VRAM_MIB" =~ ^[0-9]+$ ]] || (( VRAM_MIB < 22000 )); then
-    echo "ERROR: Target GPU needs approximately 24 GB VRAM; detected ${VRAM_MIB} MiB." >&2
-    exit 1
-fi
 if command -v python3.10 >/dev/null 2>&1; then
     PYTHON_SYS="$(command -v python3.10)"
 else
     echo "ERROR: Python 3.10 is required for the pinned Parler-TTS environment." >&2
     exit 1
 fi
+if ! command -v nvidia-smi >/dev/null 2>&1; then
+    echo "ERROR: NVIDIA driver and nvidia-smi are required." >&2
+    exit 1
+fi
+PROFILE="$(PYTHONPATH="$ROOT/scripts" "$PYTHON_SYS" -c \
+    'from common import load_settings; from offline_config import load_offline; print(load_offline(load_settings())["gpu"]["profile"])')"
+VRAM_MIB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -n 1 | tr -d ' ')"
+MIN_VRAM_MIB=22000
+if [[ "$PROFILE" == "t4" ]]; then
+    MIN_VRAM_MIB=14000
+fi
+if [[ ! "$VRAM_MIB" =~ ^[0-9]+$ ]] || (( VRAM_MIB < MIN_VRAM_MIB )); then
+    echo "ERROR: GPU profile '$PROFILE' needs at least ${MIN_VRAM_MIB} MiB total VRAM; detected ${VRAM_MIB} MiB." >&2
+    exit 1
+fi
+echo "GPU profile: $PROFILE; detected VRAM: ${VRAM_MIB} MiB."
 echo "Using PyTorch 2.5.1 CUDA 12.4 wheels; ensure the installed NVIDIA driver supports CUDA 12.4."
 for ENV_DIR in venv-offline venv-tts; do
     if [[ ! -x "$ROOT/$ENV_DIR/bin/python" ]]; then

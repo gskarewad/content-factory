@@ -23,18 +23,22 @@ PROMPTS = (
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--quantization", choices=["nf4", "int8", "none"], default="nf4")
-    parser.add_argument("--offload", action="store_true")
+    parser.add_argument("--quantization", choices=["nf4", "int8", "none"])
+    parser.add_argument("--offload", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     settings = load_offline(load_settings())
     cfg = settings["images"]
-    cfg.update(quantization=args.quantization, cpu_offload=args.offload)
-    print(f"Quantization: {args.quantization}; CPU offload: {args.offload}; images: {len(PROMPTS) * 2}")
+    if args.quantization is not None:
+        cfg["quantization"] = args.quantization
+    if args.offload is not None:
+        cfg["cpu_offload"] = args.offload
+    print(f"Quantization: {cfg['quantization']}; CPU offload: {cfg['cpu_offload']}; "
+          f"dtype: {cfg['dtype']}; images: {len(PROMPTS) * 2}")
     if args.dry_run:
         return
     from local_image import LocalImageGenerator
-    folder = ROOT / "output" / "image-test" / f"{args.quantization}-offload-{args.offload}"
+    folder = ROOT / "output" / "image-test" / f"{cfg['quantization']}-offload-{cfg['cpu_offload']}"
     folder.mkdir(parents=True, exist_ok=True)
     with stage_main_guard(settings["gpu"]["min_free_vram_gb"]):
         generator = LocalImageGenerator(cfg)
