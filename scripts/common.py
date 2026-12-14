@@ -10,8 +10,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def resolve_model_settings(settings: dict) -> dict:
+    models = settings.get("models")
+    override = os.environ.get("PIPELINE_MODELS_JSON")
+    if override is not None:
+        models = json.loads(override)
+        validate_model_set(models)
+    elif isinstance(models, dict) and "0" in models:
+        models = models["0"]
+    if models is not None:
+        settings = {**settings, "models": models}
+    return settings
+
+
+def validate_model_set(models):
+    keys = ("translation", "refinement", "tts", "tts_lite")
+    if not isinstance(models, dict) or any(
+        not isinstance(models.get(key), str) or not models[key].strip() for key in keys
+    ):
+        raise ValueError(f"Model set must contain non-empty strings for {', '.join(keys)}")
+
+
 def load_settings() -> dict:
-    return json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
+    return resolve_model_settings(json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8")))
 
 
 def ffprobe_duration(path: Path) -> float:

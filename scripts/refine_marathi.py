@@ -8,10 +8,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 
+from common import resolve_model_settings
+
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG = json.loads(
+CONFIG = resolve_model_settings(json.loads(
     (ROOT / "config/settings.json").read_text(encoding="utf-8")
-)
+))
 
 load_dotenv(ROOT / ".env")
 

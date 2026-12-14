@@ -17,7 +17,7 @@ parser = argparse.ArgumentParser(description="Generate story images using Gemini
 parser.add_argument("--source", required=True, help="Refined story text file")
 parser.add_argument("--video-id", help="Unique video ID; inferred from filename if omitted")
 parser.add_argument("--opening-chars", type=int, default=3000)
-parser.add_argument("--prompt-model", default="gemini-3.5-flash")
+parser.add_argument("--prompt-model", default="gemini-3.6-flash")
 parser.add_argument("--image-model", help="Override the configured Gemini image model")
 parser.add_argument("--orientation", choices=["landscape", "portrait", "both"], default="both")
 parser.add_argument("--image-backend", choices=["gemini", "local"],

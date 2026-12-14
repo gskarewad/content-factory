@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 
-from common import resolve_binary
+from common import resolve_binary, resolve_model_settings
 from narration import CHUNK_LIMIT, PLAN_VERSION, STYLES, delivery_plan, detect_narrator_voice, file_hash, split_chunks
 
 
@@ -77,7 +77,7 @@ def main():
     args = parser.parse_args()
 
     load_dotenv(ROOT / ".env")
-    settings = json.loads((ROOT / "config/settings.json").read_text(encoding="utf-8"))
+    settings = resolve_model_settings(json.loads((ROOT / "config/settings.json").read_text(encoding="utf-8")))
     models = settings["models"]
     model = models["tts"] if args.model == "premium" else models["tts_lite"]
     analysis_model = models["refinement"]

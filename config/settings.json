@@ -1,9 +1,23 @@
 {
   "models": {
-    "translation": "gemini-3.5-flash-lite",
-    "refinement": "gemini-3.8-flash",
-    "tts": "gemini-3.8-flash-tts",
-    "tts_lite": "gemini-3.8-flash-lite-tts"
+    "0": {
+      "translation": "gemini-3.8-flash",
+      "refinement": "gemini-3.8-flash",
+      "tts": "gemini-3.8-flash-tts",
+      "tts_lite": "gemini-3.8-flash-lite-tts"
+    },
+    "1": {
+      "translation": "gemini-3.8-flash",
+      "refinement": "gemini-3.8-flash",
+      "tts": "gemini-3.8-flash-tts",
+      "tts_lite": "gemini-3.8-flash-lite-tts"
+    },
+    "2": {
+      "translation": "gemini-3.8-flash",
+      "refinement": "gemini-3.8-flash",
+      "tts": "gemini-3.8-flash-tts",
+      "tts_lite": "gemini-3.8-flash-lite-tts"
+    }
   },
   "images": {
     "backend": "gemini",
@@ -28,7 +42,7 @@
       "portrait"
     ],
     "portrait_mode": "opening",
-    "speech_speed": 1.625
+    "speech_speed": 1.3
   },
   "offline": {
     "gpu": {
@@ -40,7 +54,7 @@
     "require_audio_approval": false
   },
   "youtube": {
-    "auto_upload": false,
+    "auto_upload": true,
     "privacy_status": "private",
     "category_id": "24",
     "default_language": "mr",
@@ -53,7 +67,7 @@
       "enabled": true,
       "timezone": "Asia/Kolkata",
       "days_ahead": 1,
-      "start_time": "12:00",
+      "start_time": "12:03",
       "interval_hours": 1
     },
     "expected_channel": "AnokhyaGoshti",

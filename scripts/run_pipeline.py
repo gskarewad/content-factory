@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import fcntl
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from common import validate_model_set
 from render_portrait import manifest_matches_mode, portrait_mode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +30,41 @@ def save_job(job, path):
 
 def exists(path):
     return path.is_file() and path.stat().st_size > 0
+
+
+def assign_models(job, job_path, settings):
+    model_sets = settings.get("models")
+    if not isinstance(model_sets, dict) or set(model_sets) != {"0", "1", "2"}:
+        raise ValueError("models must contain exactly the sets 0, 1, and 2")
+    lock_path = JOBS / "model-rotation.lock"
+    with lock_path.open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        previous = json.loads(job_path.read_text(encoding="utf-8")) if job_path.exists() else None
+        if previous is not None and "model_set" in previous:
+            selection = previous["model_set"]
+            if not isinstance(selection, dict) or selection.get("index") not in (0, 1, 2):
+                raise ValueError(f"Invalid saved model set in {job_path}")
+            validate_model_set(selection.get("models"))
+            print(f"Resuming with saved model set {selection['index']}.", flush=True)
+        elif previous is not None:
+            validate_model_set(model_sets["0"])
+            selection = {"index": 0, "models": model_sets["0"]}
+            print("Existing job has no saved model set; using set 0. "
+                  "Existing TTS progress must match these models.", flush=True)
+        else:
+            state_path = ROOT / "config" / "model-rotation.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            index = state.get("next")
+            if type(index) is not int or index not in (0, 1, 2):
+                raise ValueError(f"Invalid next model set in {state_path}; expected 0, 1, or 2")
+            validate_model_set(model_sets[str(index)])
+            selection = {"index": index, "models": model_sets[str(index)]}
+            temporary = state_path.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"next": (index + 1) % 3}, indent=2) + "\n", encoding="utf-8")
+            temporary.replace(state_path)
+            print(f"Selected model set {index}; next new job will use {(index + 1) % 3}.", flush=True)
+        job["model_set"] = selection
+        save_job(job, job_path)
 
 
 def portrait_complete(portrait_dir, portrait_manifest, mode=None):
@@ -57,9 +94,14 @@ def run_command(command, stage, job, job_path):
     if os.environ.get("PATH"):
         path_parts.append(os.environ["PATH"])
 
+    env = {**os.environ, "PATH": os.pathsep.join(path_parts)}
+    env.pop("PIPELINE_MODELS_JSON", None)
+    if "model_set" in job:
+        env["PIPELINE_MODELS_JSON"] = json.dumps(job["model_set"]["models"])
+
     process = subprocess.Popen(
         list(map(str, command)),
-        env={**os.environ, "PATH": os.pathsep.join(path_parts)},
+        env=env,
         cwd=ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -68,12 +110,13 @@ def run_command(command, stage, job, job_path):
     )
 
     metadata = None
-    for line in process.stdout:
-        print(line, end="", flush=True)
-        if line.startswith("PIPELINE_METADATA|"):
-            parts = line.strip().split("|", 2)
-            if len(parts) == 3:
-                metadata = (parts[1], parts[2])
+    with process.stdout:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            if line.startswith("PIPELINE_METADATA|"):
+                parts = line.strip().split("|", 2)
+                if len(parts) == 3:
+                    metadata = (parts[1], parts[2])
 
     return_code = process.wait()
 
@@ -138,14 +181,17 @@ def main():
         audio = (ROOT / audio_value).resolve()
         stem = audio.stem
 
-        job_path = JOBS / f"{video_id}.json"
+        resolved_job_path = JOBS / f"{video_id}.json"
         job["video_id"] = video_id
         job["audio"] = str(audio)
         job["stages"]["download"]["output"] = str(audio)
+        raw_settings = json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
+        assign_models(job, resolved_job_path, raw_settings)
+        job_path = resolved_job_path
         save_job(job, job_path)
         (JOBS / "pending.json").unlink(missing_ok=True)
 
-        settings = json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
+        settings = raw_settings
         formats = settings.get("output", {}).get("formats", ["landscape"])
         mode = portrait_mode(settings) if "portrait" in formats else None
 
@@ -329,7 +375,7 @@ def main():
         if "portrait" in formats:
             print(f"PORTRAIT PARTS: {portrait_dir}", flush=True)
         print(f"JOB REPORT: {job_path}", flush=True)
-        print(f"YOUTUBE UPLOAD COMMAND: ./scripts/upload_youtube.py --video-id {video_id}", flush=True)
+        print(f"YOUTUBE UPLOAD COMMAND: ./venv/bin/python ./scripts/upload_youtube.py --video-id {video_id}", flush=True)
 
     except Exception as error:
         job["status"] = "failed"

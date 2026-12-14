@@ -161,6 +161,20 @@ YouTube's 100-character limit and reserving room for any part label. The English
 
 Edit `config/settings.json` to change model names, transcription settings, quality, or output formats.
 
+The online pipeline assigns model sets `0`, `1`, and `2` in rotation to new
+video jobs. All three initially contain the same models; edit each set as
+needed. A resumed job retains its original model names even if settings change.
+Older jobs without a saved set use set `0`; their existing TTS progress must
+match it. Model selection happens after a successful download. The translation
+stage can still use its existing fallback when the selected model is unavailable.
+
+`config/model-rotation.json` stores the next set for a new job. Commit this file
+and push/pull it to synchronize the counter between devices; Git does not
+synchronize it automatically, and concurrent runs on separate devices can
+select the same set. Job snapshots live in local `data/jobs/` and are not
+synchronized by Git. Offline runs and standalone scripts use set `0` and do
+not advance the counter.
+
 For Gemini image generation, set `images.gemini_model`. The `--image-model` option
 overrides it when running `scripts/generate_story_images.py` directly. The
 separate `images.model` setting is for the local image backend. Existing images

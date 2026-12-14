@@ -25,6 +25,7 @@ from youtube_auth import (
     print_channel_info,
     verify_expected_channel,
 )
+from common import resolve_model_settings
 
 ROOT = SCRIPTS_DIR.parent
 SETTINGS_FILE = ROOT / "config" / "settings.json"
@@ -681,7 +682,7 @@ def parse_args(youtube_cfg: dict, default_language: str) -> argparse.Namespace:
 
 
 def main() -> None:
-    settings = load_json_if_exists(SETTINGS_FILE)
+    settings = resolve_model_settings(load_json_if_exists(SETTINGS_FILE))
     youtube_cfg = settings.get("youtube", {})
     default_language = settings.get("output", {}).get("language", "mr")
     args = parse_args(youtube_cfg, default_language)
