@@ -11,7 +11,8 @@ from pathlib import Path
 from common import load_settings, resolve_binary
 from kenburns import build_xfade_filter, build_zoompan_filter, group_batches, merge_offsets, motion_for, plan_clips
 from offline_config import load_offline
-from render_portrait import detect_silences, escape_drawtext, find_font_file, plan_segments
+from render_portrait import (detect_silences, escape_drawtext, find_font_file,
+                             opening_segments, plan_segments, portrait_mode)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,12 +106,30 @@ def _part_ranges(scenes, total, audio):
     return list(zip(cuts, cuts[1:]))
 
 
+def _opening_scenes(scenes, start, end, fps):
+    selected = []
+    for scene in scenes:
+        scene_start = max(start, scene["start"])
+        scene_end = min(end, scene["end"])
+        if round((scene_end - start) * fps) - round((scene_start - start) * fps) < 2:
+            continue
+        selected.append({**scene, "start": scene_start, "end": scene_end})
+    if not selected:
+        raise ValueError(f"No scenes cover the opening segment {start}–{end}")
+    selected[0]["start"] = start
+    selected[-1]["end"] = end
+    return selected
+
+
 def render_range(scenes, audio, image_dir, output, size, cfg, force, label=None):
     fps = cfg["fps"]
     start, end = scenes[0]["start"], scenes[-1]["end"]
     total_frames = round((end - start) * fps)
     boundaries = [round((scene["start"] - start) * fps) for scene in scenes] + [total_frames]
     overlap = 2 * round(cfg["transition_seconds"] * fps / 2) if cfg["transition"] == "xfade" else 0
+    if len(scenes) > 1:
+        shortest = min(b - a for a, b in zip(boundaries, boundaries[1:]))
+        overlap = min(overlap, max(0, ((shortest - 1) // 2) * 2))
     planned = plan_clips(boundaries, total_frames, overlap)
     workdir = output.parent / "_clips" / output.stem
     workdir.mkdir(parents=True, exist_ok=True)
@@ -160,7 +179,8 @@ def main():
     parser.add_argument("--workers", type=int)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
-    cfg = load_offline(load_settings())["render"]
+    settings = load_settings()
+    cfg = load_offline(settings)["render"]
     if args.workers is not None:
         if args.workers < 1:
             parser.error("--workers must be positive")
@@ -176,17 +196,23 @@ def main():
     else:
         if not args.output_dir:
             parser.error("--output-dir is required for portrait")
+        mode = portrait_mode(settings)
+        if mode == "opening":
+            segments = [(start, end, _opening_scenes(scenes, start, end, cfg["fps"]))
+                        for start, end in opening_segments(data["total_seconds"])]
+        else:
+            segments = [(scenes[first]["start"], scenes[last - 1]["end"], scenes[first:last])
+                        for first, last in _part_ranges(scenes, data["total_seconds"], args.audio)]
         parts = []
-        for index, (first, last) in enumerate(_part_ranges(scenes, data["total_seconds"], args.audio), 1):
-            name = f"part-{index}.mp4"
-            start, end = scenes[first]["start"], scenes[last - 1]["end"]
-            render_range(scenes[first:last], args.audio, args.scenes_dir, args.output_dir / name,
+        for index, (start, end, part_scenes) in enumerate(segments, 1):
+            name = f"{'short' if mode == 'opening' else 'part'}-{index}.mp4"
+            render_range(part_scenes, args.audio, args.scenes_dir, args.output_dir / name,
                          cfg["portrait_size"], cfg, args.force, label=f"Part {index}")
             parts.append({"part_number": index, "label": f"Part {index}", "filename": name,
                           "file": str(args.output_dir / name), "start_seconds": start,
                           "end_seconds": end, "duration_seconds": end - start})
         width, height = cfg["portrait_size"]
-        manifest = {"video_id": args.video_id, "width": width, "height": height,
+        manifest = {"video_id": args.video_id, "portrait_mode": mode, "width": width, "height": height,
                     "resolution": f"{width}x{height}", "total_duration_seconds": data["total_seconds"],
                     "part_count": len(parts), "parts": parts}
         path = args.output_dir / "manifest.json"

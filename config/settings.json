@@ -1,7 +1,7 @@
 {
   "models": {
     "translation": "gemini-3.5-flash-lite",
-    "refinement": "gemini-3.5-flash",
+    "refinement": "gemini-3.8-flash",
     "tts": "gemini-3.8-flash-tts",
     "tts_lite": "gemini-3.8-flash-lite-tts"
   },
@@ -27,6 +27,7 @@
       "landscape",
       "portrait"
     ],
+    "portrait_mode": "opening",
     "speech_speed": 1.625
   },
   "offline": {

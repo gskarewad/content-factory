@@ -11,7 +11,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from common import resolve_binary
+from common import load_settings, resolve_binary
 
 ROOT = SCRIPTS_DIR.parent
 FFMPEG = resolve_binary("ffmpeg", ROOT)
@@ -27,6 +27,24 @@ FONT_CANDIDATES = (
 
 SILENCE_START_RE = re.compile(r"silence_start:\s*([0-9]+(?:\.[0-9]+)?)")
 SILENCE_END_RE = re.compile(r"silence_end:\s*([0-9]+(?:\.[0-9]+)?)")
+
+
+def portrait_mode(settings: dict) -> str:
+    mode = settings.get("output", {}).get("portrait_mode", "opening")
+    if mode not in ("opening", "full"):
+        raise ValueError("output.portrait_mode must be 'opening' or 'full'.")
+    return mode
+
+
+def opening_segments(total_duration: float) -> list[tuple[float, float]]:
+    if not math.isfinite(total_duration) or total_duration <= 0:
+        raise ValueError("Narration duration must be positive and finite.")
+    return [(start, min(start + 30.0, total_duration))
+            for start in (0.0, 30.0) if start < total_duration]
+
+
+def manifest_matches_mode(manifest: dict, mode: str) -> bool:
+    return manifest.get("portrait_mode", "full") == mode
 
 
 def get_audio_duration(audio_path: Path) -> float:
@@ -231,7 +249,7 @@ def render_part(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Split narration into 2-3 minute vertical (480x854) numbered video parts."
+        description="Render opening Shorts or split narration into numbered portrait parts."
     )
     parser.add_argument("--video-id", required=True, help="YouTube video ID")
     parser.add_argument("--audio", help="Path to narration WAV (defaults to data/audio/<video-id>/marathi-kore-full.wav)")
@@ -250,6 +268,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    mode = portrait_mode(load_settings())
 
     audio = Path(args.audio).expanduser().resolve() if args.audio else (
         ROOT / "data" / "audio" / args.video_id / "marathi-kore-full.wav"
@@ -278,28 +297,40 @@ def main() -> None:
     print(f"Output dir:     {output_dir}")
     print(f"Resolution:     {args.width}x{args.height}")
 
-    print("Detecting natural pauses for splitting...", flush=True)
-    primary_silences = detect_silences(audio, noise_db=-35, min_silence=0.35)
-    secondary_silences = detect_silences(audio, noise_db=-28, min_silence=0.20)
-    segments = plan_segments(
-        total_duration=total_duration,
-        primary_silences=primary_silences,
-        secondary_silences=secondary_silences,
-        min_dur=args.min_duration,
-        target_dur=args.target_duration,
-        max_dur=args.max_duration,
-    )
+    if mode == "opening":
+        segments = opening_segments(total_duration)
+    else:
+        print("Detecting natural pauses for splitting...", flush=True)
+        primary_silences = detect_silences(audio, noise_db=-35, min_silence=0.35)
+        secondary_silences = detect_silences(audio, noise_db=-28, min_silence=0.20)
+        segments = plan_segments(
+            total_duration=total_duration,
+            primary_silences=primary_silences,
+            secondary_silences=secondary_silences,
+            min_dur=args.min_duration,
+            target_dur=args.target_duration,
+            max_dur=args.max_duration,
+        )
+
+    manifest_path = output_dir / "manifest.json"
+    previous = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    previous_parts = {part["filename"]: part for part in previous.get("parts", [])}
 
     print(f"Planned parts:  {len(segments)}", flush=True)
     parts_manifest = []
 
     for index, (start, end) in enumerate(segments, 1):
-        filename = f"part-{index}.mp4"
+        filename = f"{'short' if mode == 'opening' else 'part'}-{index}.mp4"
         part_path = output_dir / filename
         label_text = None if args.no_label else f"{args.label_prefix} {index}"
         duration = end - start
 
         if not args.force and part_path.is_file() and part_path.stat().st_size > 0:
+            previous_part = previous_parts.get(filename, {})
+            if (not manifest_matches_mode(previous, mode)
+                    or previous_part.get("start_seconds") != round(start, 3)
+                    or previous_part.get("end_seconds") != round(end, 3)):
+                raise SystemExit(f"Existing {part_path} does not match the requested segment; use --force to replace it.")
             print(f"[{index}/{len(segments)}] Skipping existing {filename} ({start:.2f}s - {end:.2f}s, {duration:.2f}s)")
         else:
             print(f"[{index}/{len(segments)}] Rendering {filename} ({start:.2f}s - {end:.2f}s, {duration:.2f}s)...")
@@ -328,6 +359,7 @@ def main() -> None:
 
     manifest = {
         "video_id": args.video_id,
+        "portrait_mode": mode,
         "resolution": f"{args.width}x{args.height}",
         "width": args.width,
         "height": args.height,
@@ -336,7 +368,6 @@ def main() -> None:
         "parts": parts_manifest,
     }
 
-    manifest_path = output_dir / "manifest.json"
     tmp_manifest = manifest_path.with_suffix(".tmp")
     tmp_manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     tmp_manifest.replace(manifest_path)

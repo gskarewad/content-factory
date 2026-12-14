@@ -11,7 +11,7 @@ A local Python pipeline that turns a YouTube video into a Marathi-narrated video
 4. Generates Marathi narration using Gemini TTS.
 5. Creates landscape and portrait story images.
 6. Generates a Marathi title and saves it as metadata.
-7. Renders and verifies a 480p landscape video and numbered 2–3 minute portrait parts (`part-1.mp4`, `part-2.mp4`, ...).
+7. Renders and verifies a 480p landscape video and two 30-second opening portrait Shorts.
 
 ## 2. Requirements
 
@@ -149,10 +149,13 @@ words where they sound natural, while preserving the story.
 | Refinement | Marathi script | Refined Marathi script |
 | TTS | Refined script + original audio | `marathi-kore-full.wav` in `data/audio/VIDEO_ID/` |
 | Images/title | Refined script | `landscape.png`, `portrait.png`, `story_metadata.json` |
-| Rendering | WAV + images | 480p landscape MP4 and 480x854 portrait parts (`part-1.mp4`, ...) in `data/video/` |
+| Rendering | WAV + images | 480p landscape MP4 and 480x854 portrait Shorts in `data/video/` |
 | Verification | MP4 + narration / manifest | Codec, resolution, duration checks and job report |
 
 The Marathi title is saved in `story_metadata.json` and the job report. It is not overlaid on the image or video.
+On upload, the pipeline translates it into English and uses `Marathi title | English title`, balancing both within
+YouTube's 100-character limit and reserving room for any part label. The English translation is cached in
+`story_metadata.json` for future uploads. Existing YouTube uploads are not modified.
 
 ## 7. Configuration
 
@@ -188,6 +191,8 @@ override. Without either, the default voice is used with a warning.
 
 - If interrupted, run the same URL again. Completed stages should be skipped when outputs exist.
 - Check the run's log in `logs/` before restarting.
+- Refinement retries Gemini 503 high-demand errors with backoff. If they persist,
+  rerun the same URL later; completed refinement batches are retained.
 - TTS saves chunk progress, so completed chunks can be reused.
 - TTS progress from before context-aware narration cannot be safely resumed.
   Keep the old audio folder and use a separate video ID/output folder for a new
@@ -210,14 +215,14 @@ override. Without either, the default voice is used with a warning.
 - `scripts/generate_tts.py` — Marathi speech generation
 - `scripts/generate_story_images.py` — images, visual prompt, and title
 - `scripts/render_landscape.py` — landscape rendering
-- `scripts/render_portrait.py` — 2–3 minute vertical portrait parts (`part-1.mp4`, ...)
+- `scripts/render_portrait.py` — opening Shorts or full-story portrait parts
 - `scripts/verify_video.py` — output verification
 - `scripts/youtube_auth.py` — YouTube OAuth authorization and channel verification
 - `scripts/upload_youtube.py` — upload landscape and portrait videos to YouTube
 
 ## 10. Portrait parts (single command)
 
-To generate only the 2–3 minute vertical (`480x854`) numbered parts for an already-processed video:
+To generate vertical (`480x854`) videos for an already-processed video:
 
 ```bash
 # Local
@@ -227,7 +232,7 @@ To generate only the 2–3 minute vertical (`480x854`) numbered parts for an alr
 docker compose run --rm pipeline python scripts/render_portrait.py --video-id VIDEO_ID
 ```
 
-Outputs are written to `data/video/VIDEO_ID/portrait/` (`part-1.mp4`, `part-2.mp4`, ..., and `manifest.json`). Each clip cuts at natural audio pauses between 2 and 3 minutes and includes a `"Part N"` label.
+By default, `output.portrait_mode` is `"opening"` in `config/settings.json`: `short-1.mp4` covers seconds 0–30 and `short-2.mp4` covers seconds 30–60. If the narration ends sooner, the last Short is shorter and no empty Short is created. Set the mode to `"full"` to restore the previous 2–3 minute numbered parts and natural-pause splitting. Both online and offline flows use this setting. Outputs and `manifest.json` are in `data/video/VIDEO_ID/portrait/`. Existing files from the other mode are retained but are not listed in the active manifest. When switching back to existing online outputs, pass `--force` to the portrait renderer if it reports a conflicting file.
 
 ## 11. YouTube authentication and upload
 
@@ -256,7 +261,15 @@ When Google asks you to choose an account/channel, select your **target Brand Ac
 docker compose run --rm pipeline python scripts/upload_youtube.py --video-id VIDEO_ID
 ```
 
+If the English title is not cached, the upload (including a dry run) uses the configured Gemini translation model
+and requires `GEMINI_API_KEY`. A dry run previews the translation without saving it. `--title` overrides the
+Marathi title and is translated separately without replacing the stored story metadata.
+
 Set `youtube.expected_channel_id` in `config/settings.json` to block accidental uploads to the wrong channel, and set `youtube.auto_upload` to `true` if you want `run_pipeline.py` to upload automatically at the end.
+
+The generated landscape video must be uploaded before its Shorts; the uploader includes its URL in each Short's description. Shorts description URLs are not clickable. For a clickable link, after upload open YouTube Studio → Content → each Short → Related Video, select the generated landscape video, and save. This requires advanced feature access and the full video must be public or unlisted; the default upload privacy is private, so change its visibility when ready. See [YouTube's instructions](https://support.google.com/youtube/answer/14075157). This Related Video step is manual.
+
+If an already-uploaded opening Short is re-rendered, the uploader detects the changed file and stops instead of silently reusing the old upload. To re-upload just the portrait videos, use `--format portrait --force`; this creates new YouTube uploads.
 
 ## 12. Local image generation on a Google Cloud GPU VM
 
@@ -292,7 +305,7 @@ Model weights (~34 GB) download once into `models/image/`; keep them on the pers
 
 ## 13. Current scope
 
-The pipeline produces a full-length 480p landscape MP4 plus numbered 2–3 minute 480x854 portrait MP4 parts with Marathi narration, alongside landscape and portrait artwork, with optional YouTube upload.
+The pipeline produces a full-length 480p landscape MP4 plus opening 480x854 portrait Shorts with Marathi narration, alongside landscape and portrait artwork, with optional YouTube upload.
 
 ## 14. Local voice and multi-scene images
 
@@ -356,8 +369,9 @@ The example is an excerpt: preserve the other top-level settings when editing th
 `offline.tts.speech_speed` is `null`, `output.speech_speed` applies; the existing value of 1.625 may be too fast for
 local speech. The default opening scene target is 10 seconds, followed by 25 seconds. Scene durations follow utterance
 boundaries and may exceed the configured maximum when a single utterance or the final tail cannot be split. Rendering
-defaults to 854x480 landscape and 480x854 portrait. The 2–3 minute portrait parts cut at scene boundaries; if no
-valid boundary fits, rendering fails rather than silently dropping audio.
+defaults to 854x480 landscape and 480x854 portrait. Opening Shorts cut at 30-second boundaries even within scenes.
+In `"full"` portrait mode, 2–3 minute parts cut at scene boundaries; if no valid boundary fits, rendering fails
+rather than silently dropping audio.
 
 Outputs use `VIDEO_ID-offline`: see `data/jobs/VIDEO_ID-offline.json`, `data/audio/VIDEO_ID-offline/`,
 `data/images/VIDEO_ID-offline/` and `data/video/VIDEO_ID-offline/`. Source transcript and Gemini translation/refinement

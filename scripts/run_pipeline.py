@@ -8,6 +8,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from render_portrait import manifest_matches_mode, portrait_mode
+
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = Path(sys.executable)
 JOBS = ROOT / "data" / "jobs"
@@ -28,7 +30,7 @@ def exists(path):
     return path.is_file() and path.stat().st_size > 0
 
 
-def portrait_complete(portrait_dir, portrait_manifest):
+def portrait_complete(portrait_dir, portrait_manifest, mode=None):
     if not exists(portrait_manifest):
         return False
     try:
@@ -36,7 +38,8 @@ def portrait_complete(portrait_dir, portrait_manifest):
         parts = manifest.get("parts", [])
     except (json.JSONDecodeError, OSError):
         return False
-    return bool(parts) and all(exists(portrait_dir / part["filename"]) for part in parts)
+    return (bool(parts) and (mode is None or manifest_matches_mode(manifest, mode))
+            and all(exists(portrait_dir / part["filename"]) for part in parts))
 
 
 def run_command(command, stage, job, job_path):
@@ -144,6 +147,7 @@ def main():
 
         settings = json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
         formats = settings.get("output", {}).get("formats", ["landscape"])
+        mode = portrait_mode(settings) if "portrait" in formats else None
 
         transcript = ROOT / "data" / "transcripts" / f"{stem}.txt"
         translated = ROOT / "data" / "translations" / f"{stem}_marathi.txt"
@@ -278,7 +282,7 @@ def main():
 
         # Render and verify portrait video parts.
         if "portrait" in formats:
-            if portrait_complete(portrait_dir, portrait_manifest):
+            if portrait_complete(portrait_dir, portrait_manifest, mode):
                 skip_stage("render_portrait", portrait_dir, job, job_path)
             else:
                 run_command(
@@ -289,7 +293,7 @@ def main():
                      "--output-dir", portrait_dir],
                     "render_portrait", job, job_path
                 )
-                if not portrait_complete(portrait_dir, portrait_manifest):
+                if not portrait_complete(portrait_dir, portrait_manifest, mode):
                     raise RuntimeError("Portrait rendering completed without producing expected parts.")
 
             manifest_data = json.loads(portrait_manifest.read_text(encoding="utf-8"))

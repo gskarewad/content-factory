@@ -11,6 +11,7 @@ from pathlib import Path
 from common import load_settings
 from generate_scene_images import image_matches, image_signature
 from offline_config import load_offline, stage_signature, work_id
+from render_portrait import portrait_mode
 from run_pipeline import JOBS, ROOT, exists, now, portrait_complete, run_command, save_job, skip_stage
 
 
@@ -86,6 +87,7 @@ def main():
     formats = args.formats or settings.get("output", {}).get("formats", ["landscape"])
     if not formats or any(value not in ("landscape", "portrait") for value in formats):
         parser.error("output.formats must contain landscape and/or portrait")
+    mode = portrait_mode(settings) if "portrait" in formats else None
     forced = {item for item in args.force.split(",") if item}
     if forced - set(ORDER):
         parser.error(f"Unknown forced stages: {', '.join(sorted(forced - set(ORDER)))}")
@@ -184,12 +186,13 @@ def main():
                          "--audio", narration, "--tolerance", "0.25"], "verification", job, job_path)
         if "portrait" in formats:
             image_inputs = [images / "scenes" / "portrait" / f"scene-{s['index'] + 1:04d}.png" for s in scene_data]
-            if not portrait_complete(portrait_dir, portrait_manifest):
+            if not portrait_complete(portrait_dir, portrait_manifest, mode):
                 forced.add("render_portrait")
             execute("render_portrait", "render_offline.py", ["--video-id", identifier, "--orientation", "portrait",
                     "--audio", narration, "--scenes", scenes, "--scenes-dir", images / "scenes" / "portrait",
-                    "--output-dir", portrait_dir], [portrait_manifest], [scenes, narration, *image_inputs], cfg["render"])
-            if not portrait_complete(portrait_dir, portrait_manifest):
+                    "--output-dir", portrait_dir], [portrait_manifest], [scenes, narration, *image_inputs],
+                    {"render": cfg["render"], "portrait_mode": mode})
+            if not portrait_complete(portrait_dir, portrait_manifest, mode):
                 raise RuntimeError("Portrait rendering did not produce every part")
             run_command([_interpreter(cfg, "verification_portrait"), SCRIPTS / "verify_video.py", "--manifest",
                          portrait_manifest, "--tolerance", "0.25"], "verification_portrait", job, job_path)

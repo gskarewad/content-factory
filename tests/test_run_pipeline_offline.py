@@ -120,7 +120,9 @@ class OfflineOrchestratorTest(unittest.TestCase):
                     write(videos / "landscape.mp4")
                 elif stage == "render_portrait":
                     write(videos / "portrait" / "part-1.mp4")
-                    write(videos / "portrait" / "manifest.json", '{"parts":[{"filename":"part-1.mp4"}]}')
+                    mode = cfg["output"].get("portrait_mode", "opening")
+                    write(videos / "portrait" / "manifest.json",
+                          json.dumps({"portrait_mode": mode, "parts": [{"filename": "part-1.mp4"}]}))
 
             online_job = jobs / "abc.json"
             write(online_job, '{"online":"untouched"}')
@@ -144,6 +146,11 @@ class OfflineOrchestratorTest(unittest.TestCase):
                 self.assertNotIn("story_bible", calls)
                 self.assertNotIn("tts", calls)
                 self.assertEqual(online_job.read_text(), '{"online":"untouched"}')
+                calls.clear()
+                cfg["output"]["portrait_mode"] = "full"
+                run_pipeline_offline.main()
+                self.assertIn("render_portrait", calls)
+                self.assertNotIn("render", calls)
 
 
 if __name__ == "__main__":

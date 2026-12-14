@@ -99,7 +99,8 @@ MARATHI TEXT:
 {text}
 """
 
-    for attempt in range(3):
+    retry_delays = (10, 20, 40, 60)
+    for attempt in range(len(retry_delays) + 1):
         try:
             response = client.models.generate_content(
                 model=MODEL,
@@ -112,10 +113,12 @@ MARATHI TEXT:
 
             return result
 
-        except Exception:
-            if attempt == 2:
+        except genai.errors.ServerError as exc:
+            if exc.code != 503 or attempt == len(retry_delays):
                 raise
-            time.sleep(3 * (attempt + 1))
+            delay = retry_delays[attempt]
+            print(f"Refinement model unavailable (503); retrying in {delay}s.", flush=True)
+            time.sleep(delay)
 
 
 def refine_file(input_path, output_dir=None):

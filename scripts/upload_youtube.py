@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import json
+import os
 import re
 import sys
 import time
+import unicodedata
 from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -75,6 +78,83 @@ def truncate_title(base: str, suffix: str = "", limit: int = 100) -> str:
     if len(cut) < max_base // 2:
         cut = clean[: max_base - 3].strip()
     return f"{cut}...{clean_suffix}"
+
+
+def bilingual_title(marathi: str, english: str, suffix: str = "") -> str:
+    marathi = " ".join(sanitize_youtube_text(marathi).split())
+    english = " ".join(sanitize_youtube_text(english).split())
+    suffix = sanitize_youtube_text(suffix)
+    if not marathi or not english:
+        raise ValueError("Both Marathi and English titles are required.")
+    available = 100 - len(" | ") - len(suffix)
+    if available < 8:
+        raise ValueError("The part label leaves insufficient room for a bilingual title.")
+    marathi_limit = min(len(marathi), available // 2)
+    english_limit = min(len(english), available - marathi_limit)
+    marathi_limit = min(len(marathi), available - english_limit)
+
+    def shorten(text: str, limit: int) -> str:
+        if len(text) <= limit:
+            return text
+        end = limit - 3
+        while end > 0 and (unicodedata.category(text[end]).startswith("M")
+                           or text[end - 1] in ("\u094d", "\u200c", "\u200d")):
+            end -= 1
+        if end == 0:
+            raise ValueError("Title cannot be shortened without splitting a character.")
+        prefix = text[:end].rstrip()
+        word_boundary = prefix.rfind(" ")
+        if word_boundary >= end // 2:
+            prefix = prefix[:word_boundary].rstrip()
+        return f"{prefix}..."
+
+    return f"{shorten(marathi, marathi_limit)} | {shorten(english, english_limit)}{suffix}"
+
+
+def translate_title(marathi: str, model: str) -> str:
+    from dotenv import load_dotenv
+    from google import genai
+    from google.genai import types
+
+    load_dotenv(ROOT / ".env")
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY is required to translate the video title.")
+    with genai.Client(api_key=key) as client:
+        response = client.models.generate_content(
+            model=model,
+            contents=("Translate this Marathi video title into concise natural English, preserving its meaning. "
+                      "Return a JSON object with one string field, english_title; no explanations.\n\n" + marathi),
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+    try:
+        result = json.loads(response.text or "")
+        title = result["english_title"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Gemini returned an invalid English title.") from error
+    if not isinstance(title, str) or not sanitize_youtube_text(title).strip():
+        raise RuntimeError("Gemini returned an empty English title.")
+    return title.strip()
+
+
+def load_english_title(video_id: str, marathi: str, settings: dict, dry_run: bool) -> str:
+    metadata_path = ROOT / "data" / "images" / video_id / "story_metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else {}
+    is_original = metadata.get("marathi_title") == marathi
+    english = metadata.get("english_title")
+    if (is_original and metadata.get("english_title_source") == marathi
+            and isinstance(english, str) and sanitize_youtube_text(english).strip()):
+        return english.strip()
+    model = settings.get("models", {}).get("translation")
+    if not isinstance(model, str) or not model.strip():
+        raise RuntimeError("models.translation must be configured to translate the video title.")
+    print("Translating the Marathi video title into English...", flush=True)
+    english = translate_title(marathi, model)
+    if is_original and not dry_run:
+        metadata["english_title"] = english
+        metadata["english_title_source"] = marathi
+        save_json(metadata, metadata_path)
+    return english
 
 
 def truncate_description(text: str, limit: int = MAX_DESCRIPTION_CHARS) -> str:
@@ -231,7 +311,7 @@ def build_upload_items(
         if portrait_parts:
             for part_num, part_path in portrait_parts:
                 items.append({
-                    "key": f"portrait_part_{part_num}",
+                    "key": f"portrait_{'short' if part_path.name.startswith('short-') else 'part'}_{part_num}",
                     "kind": "portrait",
                     "part_number": part_num,
                     "file": part_path,
@@ -259,6 +339,29 @@ def get_main_video_url(record: dict) -> str | None:
         return f"https://www.youtube.com/watch?v={yt_id}"
     url = landscape_entry.get("url")
     return url or None
+
+
+def validate_short_uploads(items: list[dict], record: dict, force: bool) -> None:
+    uploads = record.get("uploads", {})
+    pending = [item for item in items if item["kind"] == "portrait"
+               and (force or not uploads.get(item["key"], {}).get("youtube_video_id"))]
+    if pending and not get_main_video_url(record) and not any(item["kind"] == "landscape" for item in items):
+        raise SystemExit("Upload the generated landscape video before uploading Shorts.")
+    if not force:
+        for item in items:
+            if not item["key"].startswith("portrait_short_"):
+                continue
+            existing = uploads.get(item["key"], {})
+            if existing.get("youtube_video_id") and existing.get("file_sha256") != file_sha256(item["file"]):
+                raise SystemExit(f"{item['file']} changed since upload; use --force to re-upload.")
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def resolve_timezone(tz_name: str):
@@ -333,7 +436,7 @@ def apply_shorts_schedule(
     if not force:
         latest_existing: datetime | None = None
         for key, entry in uploads.items():
-            if not key.startswith("portrait_part_") or not entry.get("youtube_video_id"):
+            if not key.startswith(("portrait_part_", "portrait_short_")) or not entry.get("youtube_video_id"):
                 continue
             raw_pub = entry.get("publish_at_local") or entry.get("publish_at")
             if not raw_pub:
@@ -626,6 +729,17 @@ def main() -> None:
     record["base_title"] = base_title
     record.setdefault("uploads", {})
 
+    validate_short_uploads(items, record, args.force)
+
+    pending = [item for item in items
+               if args.force or not record["uploads"].get(item["key"], {}).get("youtube_video_id")]
+    if pending:
+        english_title = load_english_title(args.video_id, base_title, settings, args.dry_run)
+        for item in pending:
+            suffix = f" | Part {item['part_number']}" if item["kind"] == "portrait" else ""
+            item["title"] = bilingual_title(base_title, english_title, suffix)
+        record["english_title"] = english_title
+
     if args.schedule_shorts and any(item["kind"] == "portrait" for item in items):
         if args.privacy != "private":
             raise SystemExit(
@@ -683,6 +797,13 @@ def main() -> None:
         print("\nDry run complete. Nothing was uploaded.")
         return
 
+    if any(item["kind"] == "portrait" for item in items):
+        print(
+            "After upload, add the full video as Related Video for each Short in YouTube Studio. "
+            "This requires advanced features and a public or unlisted full video.",
+            flush=True,
+        )
+
     for index, item in enumerate(items, 1):
         key = item["key"]
         existing = record["uploads"].get(key)
@@ -695,6 +816,8 @@ def main() -> None:
 
         if item["kind"] == "portrait":
             main_video_url = get_main_video_url(record)
+            if not main_video_url:
+                raise SystemExit("Upload the generated landscape video before uploading Shorts.")
             description = build_portrait_description(item["description"], main_video_url)
         else:
             description = item["description"]
@@ -766,6 +889,8 @@ def main() -> None:
         if item.get("publish_at"):
             upload_entry["publish_at"] = item["publish_at"]
             upload_entry["publish_at_local"] = item["publish_at_local"]
+        if key.startswith("portrait_short_"):
+            upload_entry["file_sha256"] = file_sha256(item["file"])
         record["uploads"][key] = upload_entry
         record["pending_keys"] = [
             pending["key"]
