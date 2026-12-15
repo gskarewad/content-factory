@@ -54,7 +54,7 @@
     "require_audio_approval": false
   },
   "youtube": {
-    "auto_upload": true,
+    "auto_upload": false,
     "privacy_status": "private",
     "category_id": "24",
     "default_language": "mr",

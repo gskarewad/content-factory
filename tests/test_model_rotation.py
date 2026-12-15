@@ -130,6 +130,31 @@ class ModelRotationTest(unittest.TestCase):
         self.assertEqual(selections, [{"index": 0, "models": models(0)}] * 2)
         self.assertEqual(json.loads(self.state.read_text())["next"], 1)
 
+    def test_pipeline_passes_optional_title_to_uploader(self):
+        self.settings["output"] = {"formats": []}
+        self.settings["youtube"] = {"auto_upload": True}
+        (self.root / "config" / "settings.json").write_text(json.dumps(self.settings))
+        metadata = self.root / "data" / "images" / "video" / "story_metadata.json"
+        metadata.parent.mkdir(parents=True)
+        metadata.write_text(json.dumps({"marathi_title": "कथा"}))
+        upload_commands = []
+
+        def command(argv, stage, job, job_path):
+            if stage == "download":
+                job["stages"]["download"] = {"status": "completed"}
+                return "video", "input/story.wav"
+            if stage == "youtube_upload":
+                upload_commands.append(argv)
+
+        with patch.object(run_pipeline, "exists", return_value=True), \
+             patch.object(run_pipeline, "run_command", side_effect=command):
+            for args in (["--title", "My chosen title"], []):
+                with patch.object(sys, "argv", ["run_pipeline.py", "https://example.com/video"] + args):
+                    run_pipeline.main()
+
+        self.assertEqual(upload_commands[0][-2:], ["--title", "My chosen title"])
+        self.assertEqual(upload_commands[1][-2:], ["--video-id", "video"])
+
 
 if __name__ == "__main__":
     unittest.main()

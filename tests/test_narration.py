@@ -7,6 +7,7 @@ import tempfile
 import types
 import unittest
 import wave
+from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -34,6 +35,107 @@ def audio_response():
 
 
 class NarrationTest(unittest.TestCase):
+    def test_tts_stage_retries_unavailable_models_and_counts_requests(self):
+        unavailable = generate_tts.genai.errors.ServerError(
+            503, {"error": {"status": "UNAVAILABLE", "message": "high demand"}}
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            (root / "config/settings.json").write_text(json.dumps({
+                "models": {"tts": "tts", "tts_lite": "lite", "refinement": "analysis"}
+            }))
+            source = root / "story.txt"
+            source.write_text("Test narration.", encoding="utf-8")
+            original = root / "original.wav"
+            original.write_bytes(wav_bytes())
+            output_dir = root / "sample"
+            client = MagicMock()
+            client.interactions.create.side_effect = [unavailable, unavailable, unavailable, audio_response()]
+            plan = [{"text": "Test narration.", "style": "conversational"}]
+            argv = ["generate_tts.py", str(source), "--video-id", "test",
+                    "--source-audio", str(original), "--output-dir", str(output_dir)]
+            binaries = {name: generate_tts.resolve_binary(name, ROOT) for name in ("ffmpeg", "ffprobe")}
+            with patch.object(generate_tts, "ROOT", root), \
+                 patch.object(generate_tts.genai, "Client", return_value=client), \
+                 patch.object(generate_tts, "detect_narrator_voice",
+                              side_effect=[unavailable, ("unknown", "Kore")]) as detect, \
+                 patch.object(generate_tts, "delivery_plan", side_effect=[unavailable, plan]) as delivery, \
+                 patch.object(generate_tts, "resolve_binary", side_effect=lambda name, _: binaries[name]), \
+                 patch("time.sleep") as sleep, patch.object(sys, "argv", argv), \
+                 patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+                generate_tts.main()
+            self.assertEqual(detect.call_count, 2)
+            self.assertEqual(delivery.call_count, 2)
+            self.assertEqual(client.interactions.create.call_count, 4)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [10, 10, 10, 20, 40])
+            self.assertEqual(json.loads((root / "data/tts-usage.json").read_text())[date.today().isoformat()]["tts"], 4)
+            self.assertTrue((output_dir / "marathi-kore-full.wav").is_file())
+
+    def test_unavailable_retry_exhaustion_and_other_errors(self):
+        unavailable = generate_tts.genai.errors.ServerError(
+            503, {"error": {"status": "UNAVAILABLE", "message": "high demand"}}
+        )
+        other = generate_tts.genai.errors.ServerError(
+            500, {"error": {"status": "INTERNAL", "message": "error"}}
+        )
+        operation = MagicMock(side_effect=unavailable)
+        with patch("time.sleep") as sleep:
+            with self.assertRaises(generate_tts.genai.errors.ServerError):
+                generate_tts.retry_unavailable(operation, "test")
+            self.assertEqual(operation.call_count, 4)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [10, 20, 40])
+            sleep.reset_mock()
+            operation.reset_mock(side_effect=True)
+            operation.side_effect = other
+            with self.assertRaises(generate_tts.genai.errors.ServerError):
+                generate_tts.retry_unavailable(operation, "test")
+            self.assertEqual(operation.call_count, 1)
+            sleep.assert_not_called()
+
+    def test_tts_retry_respects_daily_limit_and_records_failed_progress(self):
+        unavailable = generate_tts.genai.errors.ServerError(
+            503, {"error": {"status": "UNAVAILABLE", "message": "high demand"}}
+        )
+        for initial_usage in (0, 9):
+            with self.subTest(initial_usage=initial_usage), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "config").mkdir()
+                (root / "data").mkdir()
+                (root / "config/settings.json").write_text(json.dumps({
+                    "models": {"tts": "tts", "tts_lite": "lite", "refinement": "analysis"}
+                }))
+                (root / "data/tts-usage.json").write_text(json.dumps({
+                    date.today().isoformat(): {"tts": initial_usage}
+                }))
+                source = root / "story.txt"
+                source.write_text("Test narration.", encoding="utf-8")
+                output_dir = root / "sample"
+                client = MagicMock()
+                client.interactions.create.side_effect = unavailable
+                plan = [{"text": "Test narration.", "style": "conversational"}]
+                argv = ["generate_tts.py", str(source), "--video-id", "test",
+                        "--voice", "Kore", "--output-dir", str(output_dir)]
+                with patch.object(generate_tts, "ROOT", root), \
+                     patch.object(generate_tts.genai, "Client", return_value=client), \
+                     patch.object(generate_tts, "delivery_plan", return_value=plan), \
+                     patch.object(generate_tts, "resolve_binary", return_value=Path("/bin/true")), \
+                     patch("time.sleep") as sleep, patch.object(sys, "argv", argv), \
+                     patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+                    if initial_usage:
+                        generate_tts.main()
+                    else:
+                        with self.assertRaises(generate_tts.genai.errors.ServerError):
+                            generate_tts.main()
+                self.assertEqual(client.interactions.create.call_count, 1 if initial_usage else 4)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list],
+                                 [] if initial_usage else [10, 20, 40])
+                progress = json.loads((output_dir / "tts-progress.json").read_text())
+                self.assertEqual(progress["chunks"]["1"]["status"], "pending_quota" if initial_usage else "failed")
+                usage = json.loads((root / "data/tts-usage.json").read_text())
+                self.assertEqual(usage[date.today().isoformat()]["tts"], 10 if initial_usage else 4)
+                self.assertFalse((output_dir / "marathi-kore-full.wav").exists())
+
     def test_long_narration_remains_within_existing_character_limit(self):
         source = ("अ" * 4000 + "। ") * 4
         chunks = narration.split_chunks(source)

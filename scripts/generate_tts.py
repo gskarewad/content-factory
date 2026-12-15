@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import wave
 from datetime import date, datetime
 from pathlib import Path
@@ -18,6 +19,25 @@ from narration import CHUNK_LIMIT, PLAN_VERSION, STYLES, delivery_plan, detect_n
 
 ROOT = Path(__file__).resolve().parent.parent
 DAILY_LIMIT = 10
+
+
+class DailyLimitReached(Exception):
+    pass
+
+
+def retry_unavailable(operation, label, can_retry=None):
+    delays = (10, 20, 40)
+    for attempt in range(len(delays) + 1):
+        try:
+            return operation()
+        except genai.errors.ServerError as exc:
+            if exc.code != 503 or attempt == len(delays):
+                raise
+            if can_retry is not None and not can_retry():
+                raise DailyLimitReached() from exc
+            delay = delays[attempt]
+            print(f"{label} unavailable (503); retrying in {delay}s.", flush=True)
+            time.sleep(delay)
 
 
 def save_json(path, data):
@@ -128,9 +148,12 @@ def main():
         if override:
             presentation, voice = "override", override
         elif source_audio:
-            presentation, voice = detect_narrator_voice(
-                client, analysis_model, source_audio, ffmpeg,
-                resolve_binary("ffprobe", ROOT), voices,
+            presentation, voice = retry_unavailable(
+                lambda: detect_narrator_voice(
+                    client, analysis_model, source_audio, ffmpeg,
+                    resolve_binary("ffprobe", ROOT), voices,
+                ),
+                "Voice analysis model",
             )
             if presentation == "unknown":
                 print(f"Warning: narrator voice was uncertain; using default {voice}.", flush=True)
@@ -148,6 +171,18 @@ def main():
     print(f"Story: {args.video_id}\nModel: {model}\nVoice: {voice} ({progress['presentation']})")
     print(f"Chunks: {len(chunks)}\nToday's usage: {used}/{DAILY_LIMIT}")
 
+    def request_audio(content):
+        nonlocal used
+        used += 1
+        usage[today][model] = used
+        usage_file.parent.mkdir(parents=True, exist_ok=True)
+        save_json(usage_file, usage)
+        return client.interactions.create(
+            model=model, input=[{"type": "user_input", "content": content}],
+            response_format={"type": "audio"},
+            generation_config={"speech_config": [{"voice": voice}]},
+        )
+
     for index, chunk in enumerate(chunks, 1):
         key = str(index)
         output = chunks_dir / f"chunk-{index:03d}.wav"
@@ -159,7 +194,9 @@ def main():
             print("Daily model request limit reached. Run again tomorrow.")
             break
         if "passages" not in entry:
-            entry["passages"] = delivery_plan(client, analysis_model, chunk)
+            entry["passages"] = retry_unavailable(
+                lambda: delivery_plan(client, analysis_model, chunk), "Delivery planning model"
+            )
             save_json(progress_file, progress)
         passages = entry["passages"]
         if "".join(p["text"] for p in passages) != chunk or any(p["style"] not in STYLES for p in passages):
@@ -171,15 +208,9 @@ def main():
             for p in passages
         ]
         print(f"[{index}/{len(chunks)}] Generating ({len(chunk)} characters, {len(passages)} passages)...")
-        used += 1
-        usage[today][model] = used
-        usage_file.parent.mkdir(parents=True, exist_ok=True)
-        save_json(usage_file, usage)
         try:
-            response = client.interactions.create(
-                model=model, input=[{"type": "user_input", "content": content}],
-                response_format={"type": "audio"},
-                generation_config={"speech_config": [{"voice": voice}]},
+            response = retry_unavailable(
+                lambda: request_audio(content), "TTS model", can_retry=lambda: used < DAILY_LIMIT
             )
             audio_bytes = audio_from_response(response)
             temporary = output.with_suffix(".tmp.wav")
@@ -189,6 +220,11 @@ def main():
             progress["updated_at"] = datetime.now().isoformat()
             save_json(progress_file, progress)
             print(f"Saved: {output}")
+        except DailyLimitReached:
+            entry.update(status="pending_quota", attempted_at=datetime.now().isoformat())
+            save_json(progress_file, progress)
+            print("Daily model request limit reached after a 503. Run again tomorrow.", flush=True)
+            break
         except Exception as exc:
             entry.update(status="failed", error=str(exc), attempted_at=datetime.now().isoformat())
             save_json(progress_file, progress)

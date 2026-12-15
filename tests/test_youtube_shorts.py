@@ -71,6 +71,41 @@ class YouTubeShortsTest(unittest.TestCase):
                 self.assertEqual(record["uploads"]["portrait_short_1"]["file_sha256"],
                                  file_sha256(portrait / "short-1.mp4"))
 
+    def test_explicit_title_is_used_without_translation_for_upload_and_dry_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            video_dir = root / "data" / "video" / "test"
+            portrait = video_dir / "portrait"
+            portrait.mkdir(parents=True)
+            (video_dir / "landscape.mp4").write_bytes(b"landscape")
+            (portrait / "short-1.mp4").write_bytes(b"short")
+            (portrait / "manifest.json").write_text(json.dumps({
+                "parts": [{"part_number": 1, "filename": "short-1.mp4"}]
+            }))
+            argv = ["upload_youtube.py", "--video-id", "test", "--no-schedule-shorts",
+                    "--title", "माझी कथा | My Story"]
+            channel = {"id": "channel", "title": "test"}
+            with patch.object(upload_youtube, "ROOT", root), \
+                 patch.object(upload_youtube, "SETTINGS_FILE", root / "settings.json"), \
+                 patch.object(sys, "argv", argv + ["--dry-run"]), \
+                 patch.object(upload_youtube, "load_credentials"), \
+                 patch.object(upload_youtube, "build"), \
+                 patch.object(upload_youtube, "get_authorized_channel", return_value=channel), \
+                 patch.object(upload_youtube, "print_channel_info"), \
+                 patch.object(upload_youtube, "verify_expected_channel"), \
+                 patch.object(upload_youtube, "load_english_title") as english, \
+                 patch.object(upload_youtube, "load_refined_description_excerpt", return_value="Excerpt"), \
+                 patch.object(upload_youtube, "resumable_upload", side_effect=["full-id", "short-id"]) as upload:
+                upload_youtube.main()
+                upload.assert_not_called()
+                with patch.object(sys, "argv", argv):
+                    upload_youtube.main()
+                english.assert_not_called()
+                self.assertEqual(upload.call_args_list[0].kwargs["title"], "माझी कथा | My Story")
+                self.assertEqual(upload.call_args_list[1].kwargs["title"], "माझी कथा | My Story | Part 1")
+                record = json.loads((video_dir / "youtube-upload.json").read_text())
+                self.assertNotIn("english_title", record)
+
 
 if __name__ == "__main__":
     unittest.main()

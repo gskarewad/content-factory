@@ -61,6 +61,11 @@ class YouTubeTitleTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "models.translation"):
                     upload_youtube.load_english_title("id", "कथा", {}, False)
 
+    def test_empty_explicit_title_is_rejected(self):
+        for title in ("", "  ", "< >"):
+            with self.subTest(title=title), self.assertRaisesRegex(SystemExit, "--title must not be empty"):
+                upload_youtube.load_story_title("id", title)
+
     def test_translation_keeps_gemini_client_open_during_request(self):
         from google.genai.models import Models
 

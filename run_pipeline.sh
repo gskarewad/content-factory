@@ -16,9 +16,10 @@ fi
 VIDEO_URL="${1:-}"
 
 if [[ -z "$VIDEO_URL" ]]; then
-    echo "Usage: ./run_pipeline.sh <YouTube-URL>"
+    echo "Usage: ./run_pipeline.sh <YouTube-URL> [--title TITLE]"
     exit 1
 fi
+shift
 
 mkdir -p logs
 
@@ -26,7 +27,7 @@ JOB_TAG="$(date +%Y%m%d-%H%M%S)"
 LOG_FILE="$ROOT/logs/pipeline-$JOB_TAG.log"
 PID_FILE="$ROOT/logs/pipeline-$JOB_TAG.pid"
 
-nohup "$PYTHON_BIN" "$ROOT/scripts/run_pipeline.py" "$VIDEO_URL" \
+nohup "$PYTHON_BIN" "$ROOT/scripts/run_pipeline.py" "$VIDEO_URL" "$@" \
     >> "$LOG_FILE" 2>&1 < /dev/null &
 
 PID=$!

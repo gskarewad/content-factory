@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import fcntl
 import json
 import os
@@ -148,10 +149,14 @@ def skip_stage(stage, output, job, job_path):
 
 
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: run_pipeline.py <YouTube-URL>")
+    parser = argparse.ArgumentParser(description="Generate and optionally upload videos from a YouTube URL.")
+    parser.add_argument("url", help="Source YouTube URL")
+    parser.add_argument("--title", help="Use this title for YouTube uploads without translation")
+    args = parser.parse_args()
+    if args.title is not None and not args.title.replace("<", "").replace(">", "").strip():
+        parser.error("--title must not be empty")
 
-    url = sys.argv[1]
+    url = args.url
     JOBS.mkdir(parents=True, exist_ok=True)
 
     job = {
@@ -357,9 +362,12 @@ def main():
         youtube_cfg = settings.get("youtube", {})
         if youtube_cfg.get("auto_upload", False):
             upload_report = ROOT / "data" / "video" / video_id / "youtube-upload.json"
+            upload_command = [PYTHON, ROOT / "scripts" / "upload_youtube.py",
+                              "--video-id", video_id]
+            if args.title is not None:
+                upload_command.extend(["--title", args.title])
             run_command(
-                [PYTHON, ROOT / "scripts" / "upload_youtube.py",
-                 "--video-id", video_id],
+                upload_command,
                 "youtube_upload", job, job_path
             )
             job["outputs"]["youtube_upload_report"] = str(upload_report)

@@ -208,6 +208,9 @@ override. Without either, the default voice is used with a warning.
 - Refinement retries Gemini 503 high-demand errors with backoff. If they persist,
   rerun the same URL later; completed refinement batches are retained.
 - TTS saves chunk progress, so completed chunks can be reused.
+- The TTS stage retries Gemini 503 errors up to three times, waiting 10, 20,
+  then 40 seconds. Audio generation retries count toward the daily request
+  limit; if it is reached, resume when quota is available.
 - TTS progress from before context-aware narration cannot be safely resumed.
   Keep the old audio folder and use a separate video ID/output folder for a new
   run. Progress also rejects changed scripts, source audio, models, or voices.
@@ -276,8 +279,18 @@ docker compose run --rm pipeline python scripts/upload_youtube.py --video-id VID
 ```
 
 If the English title is not cached, the upload (including a dry run) uses the configured Gemini translation model
-and requires `GEMINI_API_KEY`. A dry run previews the translation without saving it. `--title` overrides the
-Marathi title and is translated separately without replacing the stored story metadata.
+and requires `GEMINI_API_KEY`. A dry run previews the translation without saving it. To use your own final
+title instead, pass `--title "Your title"`; it is not translated and does not replace stored story metadata.
+Shorts retain their ` | Part N` suffix, and titles are sanitized and shortened as needed for YouTube.
+
+```bash
+./venv/bin/python scripts/upload_youtube.py --video-id VIDEO_ID --title "Your title"
+# Or pass the title to automatic upload when launching the pipeline:
+./run_pipeline.sh "https://www.youtube.com/watch?v=VIDEO_ID" --title "Your title"
+```
+
+The pipeline title override applies to uploads; other pipeline stages, including image and story metadata
+generation when their outputs are missing, still run as usual.
 
 Set `youtube.expected_channel_id` in `config/settings.json` to block accidental uploads to the wrong channel, and set `youtube.auto_upload` to `true` if you want `run_pipeline.py` to upload automatically at the end.
 

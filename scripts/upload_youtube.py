@@ -176,7 +176,9 @@ def truncate_description(text: str, limit: int = MAX_DESCRIPTION_CHARS) -> str:
 
 def load_story_title(video_id: str, override_title: str | None) -> str:
     """Load marathi_title from data/images/<video_id>/story_metadata.json unless overridden."""
-    if override_title and override_title.strip():
+    if override_title is not None:
+        if not sanitize_youtube_text(override_title).strip():
+            raise SystemExit("--title must not be empty.")
         return override_title.strip()
 
     story_metadata_path = ROOT / "data" / "images" / video_id / "story_metadata.json"
@@ -616,7 +618,7 @@ def parse_args(youtube_cfg: dict, default_language: str) -> argparse.Namespace:
         default=youtube_cfg.get("default_language", default_language),
         help="Video metadata language code (default: mr)",
     )
-    parser.add_argument("--title", help="Override marathi_title from story_metadata.json")
+    parser.add_argument("--title", help="Use this upload title without generating or translating it")
     parser.add_argument(
         "--description-lines",
         type=int,
@@ -734,12 +736,14 @@ def main() -> None:
 
     pending = [item for item in items
                if args.force or not record["uploads"].get(item["key"], {}).get("youtube_video_id")]
-    if pending:
+    if pending and args.title is None:
         english_title = load_english_title(args.video_id, base_title, settings, args.dry_run)
         for item in pending:
             suffix = f" | Part {item['part_number']}" if item["kind"] == "portrait" else ""
             item["title"] = bilingual_title(base_title, english_title, suffix)
         record["english_title"] = english_title
+    elif pending:
+        record.pop("english_title", None)
 
     if args.schedule_shorts and any(item["kind"] == "portrait" for item in items):
         if args.privacy != "private":
@@ -757,7 +761,7 @@ def main() -> None:
             force=args.force,
         )
 
-    print(f"Story Marathi title: {base_title}")
+    print(f"{'Upload title' if args.title is not None else 'Story Marathi title'}: {base_title}")
     print(
         f"\nUpload plan ({len(items)} video(s), privacy={args.privacy}, tags=channel defaults, "
         f"made_for_kids={args.made_for_kids}, age_restricted={args.age_restricted}, "
