@@ -298,6 +298,83 @@ The generated landscape video must be uploaded before its Shorts; the uploader i
 
 If an already-uploaded opening Short is re-rendered, the uploader detects the changed file and stops instead of silently reusing the old upload. To re-upload just the portrait videos, use `--format portrait --force`; this creates new YouTube uploads.
 
+## 12. Story-first fiction pipeline
+
+Create a 30+ minute long-form Marathi narration and Hindi subtitle/script package
+directly from a premise:
+
+```bash
+./run_story_pipeline.sh "A lonely lighthouse keeper discovers that tomorrow's ships are sending warnings to the past."
+# or
+./run_story_pipeline.sh --premise-file input/my-premise.txt --target-minutes 35
+```
+
+The ID is deterministic (`story-...-offline`), so rerunning the same premise and
+duration resumes the same job. `--dry-run` prints the complete plan without
+creating a job, calling Gemini, or loading models.
+
+There are two explicit review gates. The first run generates a structured
+Marathi/Hindi script and stops. Review and edit:
+
+- `data/stories/<id>/story.json`
+- `data/stories/<id>/script-mr.txt`
+- `data/stories/<id>/script-hi.txt`
+
+Rerun the same command with `--approve script`. After character references are
+generated, the pipeline stops again; inspect `data/stories/<id>/references/` and
+rerun with `--approve references`. The markers are content-signature aware, so
+manual edits invalidate approval. Both gates can be approved together only after
+their artifacts already exist:
+
+```bash
+./run_story_pipeline.sh --premise-file input/my-premise.txt --approve script
+# later
+./run_story_pipeline.sh --premise-file input/my-premise.txt --approve references
+```
+
+Stages are: outline and per-chapter Gemini script; script approval; story bible
+and local character references; references approval; local Marathi TTS; indexed
+Hindi SRT aligned to the actual TTS utterance timeline; local scene prompts and
+FLUX keyframes; YouTube metadata; optional LTX hero motion; landscape render and
+verification; dedicated trailer narration/render; and a 1280x720 thumbnail.
+Per-chapter script progress, TTS chunks, image sidecars, subtitle progress, and
+hero-clip signatures make each interrupted stage resumable.
+
+The default visual mode is intentionally hybrid: Ken Burns keyframes for the
+whole long video, with at most four Gemini-marked hero scenes using
+`--hero-clips 4`. Set `--hero-clips 0` for keyframes only. Full-scene I2V is not
+attempted because it is both unnecessarily expensive and unsuitable for
+30-minute T4 generation. The measured T4 profile (15 GiB VRAM, 50 GiB RAM) is
+the target: FLUX is approximately 25 seconds/image after model loading, while a
+17-frame 512x320 LTX clip is approximately 24 seconds. LTX requires at least
+8 GiB free VRAM and uses float16, CPU offload, 8 distilled steps, and a 512x320
+canvas. The model-specific license/threshold warning is recorded in
+`data/stories/<id>/hero-clips/manifest.json`; the pipeline does not certify
+unrestricted commercial use.
+
+Run a one-clip benchmark without dependencies being added to the normal
+pipeline:
+
+```bash
+./venv-offline/bin/python scripts/bench_video.py --dry-run
+./venv-offline/bin/python scripts/bench_video.py --image path/to/reference.png
+```
+
+Primary outputs are:
+
+- job: `data/jobs/<id>.json`
+- editable scripts, subtitles, approvals, trailer, and hero manifests:
+  `data/stories/<id>/`
+- story/scene images and thumbnail: `data/images/<id>/`
+- verified main video: `data/video/<id>/landscape.mp4`
+- verified trailer: `data/stories/<id>/trailer/trailer.mp4`
+
+YouTube metadata includes title limits, tags, chapter times based on the actual
+rendered duration, an AI/synthetic visuals disclosure, a 15–60 second Marathi
+hook, and a thumbnail prompt. Upload is deliberately disabled in this flow;
+review every generated artifact and the relevant TTS/image/video model licenses
+before publishing.
+
 ## 12. Local image generation on a Google Cloud GPU VM
 
 Images can be generated locally with FLUX.1-schnell (Apache-2.0, not gated) instead of the paid Gemini image API. Title and visual-prompt text still use Gemini; TTS is unchanged.

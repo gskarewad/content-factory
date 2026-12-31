@@ -31,22 +31,35 @@ def _digest(path):
     return digest.hexdigest()
 
 
-def _render_clip(image, clip, output, size, cfg, force):
+def _render_clip(image, clip, output, size, cfg, force, motion_clip=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     sidecar = output.with_suffix(".json")
     signature = {
         "image": _digest(image), "clip": clip, "size": size,
+        "motion_clip": _digest(motion_clip) if motion_clip else None,
         "fps": cfg["fps"], "zoom": cfg["zoom"], "upscale_factor": cfg["upscale_factor"],
     }
     if not force and output.is_file() and output.stat().st_size and sidecar.is_file():
         if json.loads(sidecar.read_text(encoding="utf-8")) == signature:
             return output
-    zmax = min(cfg["zoom"]["max"], 1 + cfg["zoom"]["rate_per_sec"] * clip["frames"] / cfg["fps"])
-    vf = build_zoompan_filter(*size, clip["frames"], cfg["fps"], motion_for(clip["index"]), zmax, cfg)
     temporary = output.with_suffix(".tmp.mp4")
-    _run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", image,
-          "-vf", vf, "-frames:v", clip["frames"], "-c:v", "libx264",
-          "-preset", "ultrafast", "-crf", "12", temporary])
+    motion_frames = min(clip["frames"] - 1, max(0, round(2.0 * cfg["fps"]))) if motion_clip else 0
+    still_frames = clip["frames"] - motion_frames
+    if motion_clip and still_frames:
+        zmax = min(cfg["zoom"]["max"], 1 + cfg["zoom"]["rate_per_sec"] * still_frames / cfg["fps"])
+        still = build_zoompan_filter(*size, still_frames, cfg["fps"], motion_for(clip["index"]), zmax, cfg)
+        motion = (f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,"
+                  f"crop={size[0]}:{size[1]},fps={cfg['fps']},trim=end_frame={motion_frames},"
+                  "setpts=PTS-STARTPTS,setsar=1,format=yuv420p[m]")
+        command = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", motion_clip, "-i", image,
+                   "-filter_complex", f"[0:v]{motion};[1:v]{still}[s];[m][s]concat=n=2:v=1:a=0[v]",
+                   "-map", "[v]", "-frames:v", clip["frames"]]
+    else:
+        zmax = min(cfg["zoom"]["max"], 1 + cfg["zoom"]["rate_per_sec"] * clip["frames"] / cfg["fps"])
+        vf = build_zoompan_filter(*size, clip["frames"], cfg["fps"], motion_for(clip["index"]), zmax, cfg)
+        command = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", image, "-vf", vf,
+                   "-frames:v", clip["frames"]]
+    _run(command + ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", temporary])
     temporary.replace(output)
     tmp_sidecar = sidecar.with_suffix(".tmp")
     tmp_sidecar.write_text(json.dumps(signature, sort_keys=True), encoding="utf-8")
@@ -121,7 +134,7 @@ def _opening_scenes(scenes, start, end, fps):
     return selected
 
 
-def render_range(scenes, audio, image_dir, output, size, cfg, force, label=None):
+def render_range(scenes, audio, image_dir, output, size, cfg, force, label=None, motion_dir=None):
     fps = cfg["fps"]
     start, end = scenes[0]["start"], scenes[-1]["end"]
     total_frames = round((end - start) * fps)
@@ -131,6 +144,11 @@ def render_range(scenes, audio, image_dir, output, size, cfg, force, label=None)
         shortest = min(b - a for a, b in zip(boundaries, boundaries[1:]))
         overlap = min(overlap, max(0, ((shortest - 1) // 2) * 2))
     planned = plan_clips(boundaries, total_frames, overlap)
+    motion_scenes = None
+    manifest = motion_dir / "manifest.json" if motion_dir is not None else None
+    if manifest is not None and manifest.is_file():
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        motion_scenes = {int(item["scene_index"]) for item in data.get("clips", [])}
     workdir = output.parent / "_clips" / output.stem
     workdir.mkdir(parents=True, exist_ok=True)
     jobs = []
@@ -140,8 +158,13 @@ def render_range(scenes, audio, image_dir, output, size, cfg, force, label=None)
             image = image_dir / f"scene-{scene['index'] + 1:04d}.png"
             if not image.is_file():
                 raise FileNotFoundError(f"Missing scene image: {image}")
+            motion = (motion_dir / f"scene-{scene['index'] + 1:04d}.mp4"
+                      if motion_dir is not None and (motion_scenes is None or scene["index"] in motion_scenes)
+                      else None)
+            if motion is not None and (not motion.is_file() or not motion.stat().st_size):
+                motion = None
             clip_path = workdir / f"clip-{scene['index'] + 1:04d}.mp4"
-            jobs.append(executor.submit(_render_clip, image, clip, clip_path, size, cfg, force))
+            jobs.append(executor.submit(_render_clip, image, clip, clip_path, size, cfg, force, motion))
         paths = [job.result() for job in jobs]
     merged = _merge(paths, [clip["frames"] for clip in planned], overlap, cfg, workdir)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -158,7 +181,7 @@ def render_range(scenes, audio, image_dir, output, size, cfg, force, label=None)
         if end - start > 0.2:
             command.extend(["-af", f"afade=t=in:st=0:d=0.02,"
                             f"afade=t=out:st={end - start - 0.02:.9f}:d=0.02"])
-    command.extend(["-frames:v", total_frames, "-c:v", cfg["encoder"]])
+    command.extend(["-c:v", cfg["encoder"]])
     if cfg["encoder"] == "libx264":
         command.extend(["-preset", cfg["preset"], "-crf", cfg["crf"]])
     command.extend(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
@@ -176,6 +199,7 @@ def main():
     parser.add_argument("--scenes-dir", required=True, type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--motion-dir", type=Path)
     parser.add_argument("--workers", type=int)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
@@ -192,7 +216,8 @@ def main():
     if args.orientation == "landscape":
         if not args.output:
             parser.error("--output is required for landscape")
-        render_range(scenes, args.audio, args.scenes_dir, args.output, cfg["landscape_size"], cfg, args.force)
+        render_range(scenes, args.audio, args.scenes_dir, args.output, cfg["landscape_size"], cfg, args.force,
+                     motion_dir=args.motion_dir)
     else:
         if not args.output_dir:
             parser.error("--output-dir is required for portrait")
@@ -207,7 +232,8 @@ def main():
         for index, (start, end, part_scenes) in enumerate(segments, 1):
             name = f"{'short' if mode == 'opening' else 'part'}-{index}.mp4"
             render_range(part_scenes, args.audio, args.scenes_dir, args.output_dir / name,
-                         cfg["portrait_size"], cfg, args.force, label=f"Part {index}")
+                         cfg["portrait_size"], cfg, args.force, label=f"Part {index}",
+                         motion_dir=args.motion_dir)
             parts.append({"part_number": index, "label": f"Part {index}", "filename": name,
                           "file": str(args.output_dir / name), "start_seconds": start,
                           "end_seconds": end, "duration_seconds": end - start})

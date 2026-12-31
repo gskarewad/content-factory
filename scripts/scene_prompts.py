@@ -51,8 +51,9 @@ def create_scene_prompts(video_id, timeline_path, bible_path, output_path, setti
         instruction = (
             "Write accurate English visual prompts for the Marathi story scenes, using the character IDs in the "
             "bible. Return JSON: {\"scenes\":[{\"index\":0,\"prompt\":\"...\",\"characters\":[\"id\"],"
-            "\"shot\":\"wide\",\"summary\":\"...\"}]}. Give exactly one entry per input scene, preserve indices, "
-            "avoid invented actions and on-image text. Context:\n" + json.dumps(request, ensure_ascii=False)
+            "\"shot\":\"wide\",\"summary\":\"...\",\"hero\":false}]}. Give exactly one entry per input scene, preserve "
+            "indices, avoid invented actions and on-image text. Mark hero true only for visually decisive action "
+            "moments; normally fewer than one in five scenes. Context:\n" + json.dumps(request, ensure_ascii=False)
         )
         error = None
         for _ in range(3):
@@ -69,7 +70,8 @@ def create_scene_prompts(video_id, timeline_path, bible_path, output_path, setti
                     ids = item["characters"]
                     if (not isinstance(ids, list) or any(not isinstance(cid, str) or cid not in characters for cid in ids)
                             or not all(isinstance(item.get(key), str) and item[key].strip()
-                                       for key in ("prompt", "shot", "summary"))):
+                                       for key in ("prompt", "shot", "summary"))
+                            or not isinstance(item.get("hero", False), bool)):
                         raise ValueError("invalid scene fields")
                 break
             except (RuntimeError, ValueError, KeyError, TypeError) as exc:
@@ -81,7 +83,7 @@ def create_scene_prompts(video_id, timeline_path, bible_path, output_path, setti
             prompt = " ".join([bible["style_prompt"], *(characters[cid] for cid in item["characters"]),
                                item["prompt"], "No text, captions, logos or watermarks."])
             scene.update(prompt=" ".join(prompt.split()[:150]), characters=item["characters"],
-                         shot=item["shot"], summary=item["summary"])
+                         shot=item["shot"], summary=item["summary"], hero=item.get("hero", False))
         save_json(output_path, data)
 
 
