@@ -1,0 +1,61 @@
+mode: production
+
+gemini:
+  model: gemini-3.5-flash-lite
+  temperature: 0.7
+  max_output_tokens: 32768
+  retry_attempts: 3
+
+project:
+  workspace_root: outputs
+  target_minutes: 30
+  language: en
+
+characters:
+  default_kokoro_voice: af_sarah
+  qwen_reference_dir: assets/voices
+
+tts:
+  kokoro:
+    model: hexgrad/Kokoro-82M
+    sample_rate: 24000
+  qwen3_tts:
+    model: Qwen/Qwen3-TTS-12Hz-0.6B-Base
+    sample_rate: 24000
+
+visuals:
+  comfyui_url: http://127.0.0.1:8188
+  image_provider: diffusers
+  fallback_provider: diffusers
+  image_model: stabilityai/stable-diffusion-xl-base-1.0
+  width: 1920
+  height: 1080
+  use_ip_adapter: true
+  ip_adapter_weight: 0.65
+  ltx_model: Lightricks/LTX-Video
+  i2v_frames: 25
+  i2v_fps: 8
+  i2v_steps: 8
+  max_vram_gb: 16
+  unload_between_stages: true
+
+assembly:
+  fps: 30
+  width: 1920
+  height: 1080
+  video_codec: libx264
+  audio_codec: aac
+  pixel_format: yuv420p
+  burn_subtitles: true
+
+assets:
+  bgm_dir: assets/bgm
+  voices_dir: assets/voices
+  fonts_dir: assets/fonts
+  sfx_dir: assets/sfx
+
+mock:
+  audio_sample_rate: 24000
+  image_color: "#26354a"
+  seconds_per_scene: 3.0
+
