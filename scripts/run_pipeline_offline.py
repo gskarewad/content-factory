@@ -110,7 +110,18 @@ def main():
            "stages": {}, "outputs": {}}
     job_path = pending
     try:
-        metadata = run_command(["bash", SCRIPTS / "download_audio.sh", args.url], "download", job, pending)
+        metadata = None
+        for existing_path in JOBS.glob("*.json"):
+            existing = json.loads(existing_path.read_text(encoding="utf-8"))
+            if existing.get("flow") != "offline" or existing.get("url") != args.url:
+                continue
+            existing_audio = Path(existing.get("audio", ""))
+            if existing_audio.is_file():
+                metadata = (existing["source_video_id"], str(existing_audio.relative_to(ROOT)))
+                print(f"Reusing existing audio: {existing_audio}", flush=True)
+                break
+        if metadata is None:
+            metadata = run_command(["bash", SCRIPTS / "download_audio.sh", args.url], "download", job, pending)
         if not metadata:
             raise RuntimeError("Downloader did not return pipeline metadata")
         video_id, audio_value = metadata
@@ -119,7 +130,7 @@ def main():
         if not exists(audio):
             raise RuntimeError("Downloader did not create its expected audio")
         resolved_job_path = JOBS / f"{identifier}.json"
-        download_stage = job["stages"]["download"]
+        download_stage = job["stages"].get("download")
         if resolved_job_path.exists():
             previous = json.loads(resolved_job_path.read_text(encoding="utf-8"))
             if previous.get("flow") != "offline" or previous.get("url") != args.url:
@@ -127,7 +138,8 @@ def main():
             job = previous
             job.update(status="running", updated_at=now())
             job.pop("error", None)
-            job["stages"]["download"] = download_stage
+            if download_stage:
+                job["stages"]["download"] = download_stage
         job_path = resolved_job_path
         job.update(video_id=identifier, source_video_id=video_id, audio=str(audio))
         job["stages"]["download"]["output"] = str(audio)

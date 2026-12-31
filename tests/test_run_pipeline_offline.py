@@ -137,7 +137,7 @@ class OfflineOrchestratorTest(unittest.TestCase):
                 self.assertEqual(json.loads((jobs / "abc-offline.json").read_text())["status"], "completed")
                 calls.clear()
                 run_pipeline_offline.main()
-                self.assertEqual(calls, ["download", "verification", "verification_portrait"])
+                self.assertEqual(calls, ["verification", "verification_portrait"])
                 calls.clear()
                 cfg["offline"] = {"scenes": {"seconds_per_image": 30}}
                 run_pipeline_offline.main()
