@@ -1,6 +1,6 @@
 # Content Factory Wiki Index
 
-> Last updated: 2026-12-31 | pages: 5
+> Last updated: 2026-12-31 | pages: 6
 
 This is the navigation layer for the code-derived wiki. Start here, then
 follow links into the smallest relevant page before reading source files.
@@ -30,4 +30,10 @@ follow links into the smallest relevant page before reading source files.
 - [Long-form story workflow](generated/long-form-story.md) — 30–60 minute
   Marathi character stories, editorial review, continuity artifacts, and
   resumable production stages.
+
+## Remote operations
+
+- [Telegram Copilot interface](generated/telegram-copilot.md) — private
+  Telegram access, local and cloud session resume, pipeline controls, and
+  container boundaries.
 

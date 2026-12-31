@@ -20,3 +20,9 @@ Documented the 30–60 minute story bounds, character-drama development prompt,
 10–24 chapter output, signed non-destructive editorial/Marathi review, and its
 script approval integration.
 
+## [2026-12-31] refresh | add Telegram Copilot operations
+
+Documented the private Telegram interface, local/cloud Copilot session
+discovery and resume behavior, bounded cloud previews, pipeline controls,
+security boundary, and Docker runtime separation.
+
