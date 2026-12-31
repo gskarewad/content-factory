@@ -158,7 +158,11 @@ def generate_story(premise, identifier, target_minutes, output_dir, client, mode
         items = outline.get("outline")
         if not isinstance(items, list) or not 10 <= len(items) <= 24:
             raise RuntimeError("Gemini outline must contain 10–24 chapters")
-        if [item.get("index") for item in items] != list(range(len(items))):
+        indices = [item.get("index") for item in items]
+        if indices == list(range(1, len(items) + 1)):
+            for item in items:
+                item["index"] -= 1
+        elif indices != list(range(len(items))):
             raise RuntimeError("Gemini outline indices are invalid")
         for item in items:
             for key in ("title_mr", "title_hi", "summary_mr", "visual_summary"):

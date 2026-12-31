@@ -46,7 +46,7 @@ class StoryPipelineTest(unittest.TestCase):
             calls.append(prompt)
             if len(calls) == 1:
                 return {"outline": [
-                    {"index": index, "title_mr": f"प्रकरण {index}", "title_hi": f"अध्याय {index}",
+                {"index": index + 1, "title_mr": f"प्रकरण {index + 1}", "title_hi": f"अध्याय {index + 1}",
                      "summary_mr": "मराठी सारांश", "visual_summary": "A village mystery"}
                     for index in range(10)
                 ]}
@@ -66,6 +66,7 @@ class StoryPipelineTest(unittest.TestCase):
         self.assertEqual(len(calls), completed_calls)
         progress = json.loads((self.root / "script-progress.json").read_text(encoding="utf-8"))
         self.assertEqual(len(progress["chapters"]), 10)
+        self.assertEqual([item["index"] for item in progress["outline"]], list(range(10)))
 
     def test_hindi_subtitles_preserve_actual_timeline(self):
         timeline = {
@@ -187,7 +188,6 @@ class StoryPipelineTest(unittest.TestCase):
         self.assertEqual(first, second)
         request.assert_called_once()
         self.assertEqual(validate_review(first)["overall"], "pass")
-
 
 if __name__ == "__main__":
     unittest.main()
