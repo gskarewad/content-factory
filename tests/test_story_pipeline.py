@@ -14,6 +14,7 @@ from hero_video import clip_matches, generate_heroes, hero_signature
 from run_story_pipeline import ApprovalRequired, _execute, _require_approval, dry_run_plan
 from story_approvals import approve, is_approved
 from story_script import generate_story, story_id, validate_chapter
+from story_editor import review_story, validate_review
 from story_subtitles import translate_timeline, srt_time
 from story_trailer import plan_trailer_scenes
 
@@ -33,6 +34,8 @@ class StoryPipelineTest(unittest.TestCase):
         self.assertEqual(identifier, story_id("एक गाव आणि एक रहस्य", 30))
         with self.assertRaises(ValueError):
             validate_chapter({"index": 0, "title_mr": "", "mr": "hello", "hi": "hello"}, 0)
+        with self.assertRaises(ValueError):
+            story_id("एक गाव आणि एक रहस्य", 61)
 
     def test_script_generation_resumes_completed_chapters(self):
         marathi = "तो गावात चालत गेला आणि जुन्या मंदिराजवळ एक रहस्य शोधून काढले. " * 38
@@ -157,6 +160,33 @@ class StoryPipelineTest(unittest.TestCase):
                 "Completed", (), {"returncode": 0})()) as run:
             _execute(job, job_path, {}, "test", ["command"], [output], [source], {})
         run.assert_called_once()
+
+    def test_editorial_review_is_cached_and_validated(self):
+        story_path = self.root / "story.json"
+        output_path = self.root / "editorial-review.json"
+        story_path.write_text(json.dumps({
+            "id": "story-test-offline", "premise": "एक कथा", "target_minutes": 30,
+            "model": "fake-model", "signature": "story-signature",
+            "chapters": [],
+        }, ensure_ascii=False), encoding="utf-8")
+        review = {
+            "overall": "pass",
+            "strengths": ["Clear protagonist"],
+            "issues": [],
+            "revision_plan": ["Keep the approved ending"],
+            "continuity": {
+                "character_arcs": ["The protagonist changes"],
+                "open_threads": ["The final question is resolved"],
+                "risks": ["Check scene geography"],
+            },
+            "marathi_language": {"status": "pass", "notes": ["Natural spoken Marathi"]},
+        }
+        with patch("story_editor.request_json", return_value=review) as request:
+            first = review_story(story_path, output_path, object(), "fake-model", 30)
+            second = review_story(story_path, output_path, object(), "fake-model", 30)
+        self.assertEqual(first, second)
+        request.assert_called_once()
+        self.assertEqual(validate_review(first)["overall"], "pass")
 
 
 if __name__ == "__main__":

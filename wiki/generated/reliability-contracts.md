@@ -9,6 +9,7 @@ sources:
   - .github/copilot-instructions.md:60-72
   - pipeline/production.py:77-125
   - pipeline/production.py:346-375
+  - scripts/story_editor.py:1-124
 ---
 
 # Reliability contracts
@@ -51,6 +52,13 @@ Drama audio manifests include the TTS configuration in their signature, and
 each line sidecar records the selected speech speed. Changing Kokoro speed
 therefore invalidates stale audio rather than silently reusing it.
 
+## Editorial review does not mutate the story
+
+The long-form story editor writes a signed review report containing findings,
+continuity risks, and Marathi-language notes. The report becomes part of the
+script approval artifacts, while the generated story and narration remain
+unchanged until an explicit revision is made.
+
 ## Safety boundaries
 
 Offline and online flows share legacy text artifacts, so forced reruns of those
@@ -69,6 +77,8 @@ the landscape upload precedes portrait Shorts.
   `pipeline/production.py:77-125`
 - I2V frame-motion verification:
   `pipeline/production.py:346-375`
+- Signed editorial and Marathi review:
+  `scripts/story_editor.py:56-96`
 - Repository-wide reliability and media rules:
   `.github/copilot-instructions.md:60-72`
 
@@ -77,4 +87,5 @@ the landscape upload precedes portrait Shorts.
 - [Architecture](architecture.md)
 - [Workflows](workflows.md)
 - [Drama production contract](drama-production.md)
+- [Long-form story workflow](long-form-story.md)
 

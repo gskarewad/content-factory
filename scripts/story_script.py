@@ -23,6 +23,8 @@ def story_id(premise: str, target_minutes: int) -> str:
         raise ValueError("Premise is empty")
     if target_minutes < 30:
         raise ValueError("A story video must be at least 30 minutes")
+    if target_minutes > 60:
+        raise ValueError("A story video cannot exceed 60 minutes")
     digest = hashlib.sha256(f"{normalized}\n{target_minutes}".encode("utf-8")).hexdigest()[:16]
     return f"story-{digest}-offline"
 
@@ -58,6 +60,8 @@ def validate_chapter(chapter, expected_index):
 
 
 def validate_story(story, target_minutes):
+    if not 30 <= target_minutes <= 60:
+        raise ValueError("Story target duration must be between 30 and 60 minutes")
     for key in ("id", "premise", "model", "signature"):
         _text(story.get(key), key)
     if story.get("target_minutes") != target_minutes:
@@ -67,8 +71,11 @@ def validate_story(story, target_minutes):
         raise ValueError("Story has no chapters")
     for index, chapter in enumerate(chapters):
         validate_chapter(chapter, index)
-    if len(" ".join(chapter["mr"] for chapter in chapters).split()) < target_minutes * 110:
+    word_count = len(" ".join(chapter["mr"] for chapter in chapters).split())
+    if word_count < target_minutes * 110:
         raise ValueError("Marathi script is too short for the requested duration (expected about 110+ words/minute)")
+    if word_count > target_minutes * 170:
+        raise ValueError("Marathi script is too long for the requested duration (expected about 170 or fewer words/minute)")
     return story
 
 
@@ -138,15 +145,19 @@ def generate_story(premise, identifier, target_minutes, output_dir, client, mode
         save_json(progress_path, progress)
     if progress["outline"] is None:
         outline = request_json(client, model, (
-            "You are a Marathi fiction writer. Expand this premise into an original, coherent long-form story. "
+            "You are a Marathi fiction writer and story developer. Expand this premise into an original, coherent "
+            "long-form character drama. Develop a clear protagonist want, escalating obstacles, causal turns, "
+            "character arcs, setup/payoff, and a satisfying ending before drafting chapters. "
             f"Plan about {target_minutes} narration minutes with 110-140 Marathi words/minute. "
-            "Return JSON {outline:[{index,title_mr,title_hi,summary_mr,visual_summary}]} with 10-18 chapters, "
-            "strong beginning/middle/end, culturally grounded details, and no copyrighted characters. "
+            "Return JSON {outline:[{index,title_mr,title_hi,summary_mr,visual_summary}]} with 10-24 chapters "
+            "(normally one chapter every 2-4 minutes), strong beginning/middle/end, culturally grounded details, "
+            "and no copyrighted characters. Each visual_summary must identify filmable character actions and "
+            "locations without changing the story. "
             f"Premise: {premise.strip()}"
         ))
         items = outline.get("outline")
-        if not isinstance(items, list) or not 10 <= len(items) <= 18:
-            raise RuntimeError("Gemini outline must contain 10–18 chapters")
+        if not isinstance(items, list) or not 10 <= len(items) <= 24:
+            raise RuntimeError("Gemini outline must contain 10–24 chapters")
         if [item.get("index") for item in items] != list(range(len(items))):
             raise RuntimeError("Gemini outline indices are invalid")
         for item in items:

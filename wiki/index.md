@@ -1,6 +1,6 @@
 # Content Factory Wiki Index
 
-> Last updated: 2026-12-31 | pages: 4
+> Last updated: 2026-12-31 | pages: 5
 
 This is the navigation layer for the code-derived wiki. Start here, then
 follow links into the smallest relevant page before reading source files.
@@ -24,4 +24,10 @@ follow links into the smallest relevant page before reading source files.
 
 - [Drama production contract](generated/drama-production.md) — short-video
   planning, manual plans, TTS timing, motion validation, and rendering.
+
+## Long-form story production
+
+- [Long-form story workflow](generated/long-form-story.md) — 30–60 minute
+  Marathi character stories, editorial review, continuity artifacts, and
+  resumable production stages.
 

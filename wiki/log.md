@@ -14,3 +14,9 @@ Refreshed the wiki against the current working tree. Added the manual
 `DramaPlan` path, short-plan word and `i2v` requirements, configurable Kokoro
 speed, audio-gap rejection, and FFmpeg frame-motion verification.
 
+## [2026-12-31] refresh | add long-form story/editorial pipeline
+
+Documented the 30–60 minute story bounds, character-drama development prompt,
+10–24 chapter output, signed non-destructive editorial/Marathi review, and its
+script approval integration.
+

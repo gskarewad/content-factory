@@ -19,7 +19,7 @@ from story_script import story_id, validate_story
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 ORDER = [
-    "script", "story_bible", "references", "tts", "subtitles", "scene_prompts",
+    "script", "editorial_review", "story_bible", "references", "tts", "subtitles", "scene_prompts",
     "images", "metadata", "hero_clips", "render", "verification", "trailer_tts",
     "trailer_plan", "trailer_render", "trailer_verification", "thumbnail",
 ]
@@ -117,6 +117,8 @@ def _require_approval(kind, artifacts, marker, requested, job, job_path):
 
 
 def run_pipeline(premise, target_minutes=30, hero_clips=4, approvals=(), force=(), dry_run=False):
+    if not 30 <= target_minutes <= 60:
+        raise ValueError("target_minutes must be between 30 and 60")
     identifier = story_id(premise, target_minutes)
     if dry_run:
         return dry_run_plan(identifier, target_minutes, hero_clips)
@@ -147,6 +149,7 @@ def run_pipeline(premise, target_minutes=30, hero_clips=4, approvals=(), force=(
     py = sys.executable
     script_json, script_mr, script_hi = (story_dir / "story.json", story_dir / "script-mr.txt",
                                          story_dir / "script-hi.txt")
+    editorial_review = story_dir / "editorial-review.json"
     bible = images / "story_metadata.json"
     refs = story_dir / "references"
     refs_manifest = refs / "references.json"
@@ -164,6 +167,7 @@ def run_pipeline(premise, target_minutes=30, hero_clips=4, approvals=(), force=(
     trailer_video = trailer / "trailer.mp4"
     job["outputs"].update({key: str(path) for key, path in {
         "job": job_path, "story": script_json, "marathi_script": script_mr,
+        "editorial_review": editorial_review,
         "hindi_script": script_hi, "references": refs_manifest, "narration": narration,
         "timeline": timeline, "hindi_subtitles": srt, "scene_plan": scenes,
         "metadata": metadata, "main_video": landscape, "trailer": trailer_video,
@@ -179,7 +183,14 @@ def run_pipeline(premise, target_minutes=30, hero_clips=4, approvals=(), force=(
               "model": settings["models"]["refinement"]},
              "script" in forced)
     validate_story(json.loads(script_json.read_text(encoding="utf-8")), target_minutes)
-    _require_approval("script", [script_json, script_mr, script_hi], story_dir / "approval-script.json",
+    _execute(job, job_path, cfg, "editorial_review",
+              [py, SCRIPTS / "story_editor.py", "--story", script_json,
+               "--target-minutes", target_minutes, "--output", editorial_review],
+              [editorial_review], [script_json],
+              {"model": settings["models"]["refinement"], "prompt_version": 1},
+              "editorial_review" in forced)
+    _require_approval("script", [script_json, script_mr, script_hi, editorial_review],
+                       story_dir / "approval-script.json",
                       approvals, job, job_path)
     _execute(job, job_path, cfg, "story_bible",
              [py, SCRIPTS / "story_bible.py", "--source", script_mr, "--video-id", identifier],
