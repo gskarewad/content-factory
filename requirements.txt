@@ -1,0 +1,17 @@
+google-genai>=2.33,<3
+pydantic>=2.14,<3
+PyYAML>=6,<7
+soundfile>=0.13,<1
+kokoro>=0.9.4,<1
+misaki[en]>=0.9,<1
+torch>=2.5
+diffusers>=0.35,<1
+transformers>=4.46
+accelerate>=1.10
+bitsandbytes>=0.47
+sentencepiece>=0.2
+Pillow>=10
+numpy>=1.26
+
+# Optional cloned-voice backend:
+# qwen-tts
