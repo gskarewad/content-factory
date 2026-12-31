@@ -19,6 +19,7 @@ tts:
   kokoro:
     model: hexgrad/Kokoro-82M
     sample_rate: 24000
+    speech_speed: 0.67
   qwen3_tts:
     model: Qwen/Qwen3-TTS-12Hz-0.6B-Base
     sample_rate: 24000

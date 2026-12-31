@@ -32,12 +32,18 @@ class TTSEngine(ABC):
 class KokoroTTS(TTSEngine):
     name = "kokoro"
 
-    def __init__(self, language: str = "en", sample_rate: int = 24000) -> None:
+    def __init__(
+        self,
+        language: str = "en",
+        sample_rate: int = 24000,
+        speech_speed: float = 1.0,
+    ) -> None:
         from kokoro import KPipeline
 
         language_code = "a" if language.startswith("en") else "h"
         self.pipeline = KPipeline(lang_code=language_code)
         self.sample_rate = sample_rate
+        self.speech_speed = speech_speed
 
     def synthesize(
         self,
@@ -49,7 +55,7 @@ class KokoroTTS(TTSEngine):
         for generated in self.pipeline(
             text,
             voice=voice_id_or_ref_wav,
-            speed=1.0,
+            speed=self.speech_speed,
             split_pattern=r"\n+",
         ):
             audio_parts.append(np.asarray(generated.audio, dtype=np.float32))

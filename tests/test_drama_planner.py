@@ -63,6 +63,43 @@ class DramaPlannerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             DramaPlan.model_validate(plan)
 
+    def test_short_plan_requires_enough_dialogue_words(self):
+        class Models:
+            calls = 0
+
+            def generate_content(self, **_kwargs):
+                self.calls += 1
+                plan = GeminiPlanner._mock_plan(PlannerRequest(
+                    premise="A secret heir returns during an arranged marriage",
+                    target_minutes=0.5,
+                )).model_dump()
+                if self.calls == 1:
+                    for scene in plan["scenes"]:
+                        for line in scene["dialogue"]:
+                            line["text"] = "Wait."
+                else:
+                    for scene in plan["scenes"]:
+                        for line in scene["dialogue"]:
+                            line["text"] = "Yes."
+                    words = ["reveal"] * 70
+                    plan["scenes"][0]["dialogue"][0]["text"] = " ".join(words)
+                return type("Response", (), {"parsed": plan, "text": None})()
+
+        models = Models()
+        planner = GeminiPlanner({"mode": "production", "gemini": {"retry_attempts": 2}},
+                                models=models)
+        plan = planner.plan(PlannerRequest(
+            premise="A secret heir returns during an arranged marriage",
+            target_minutes=0.5,
+        ))
+        self.assertEqual(models.calls, 2)
+        self.assertGreater(sum(
+            len(line.text.split()) for scene in plan.scenes for line in scene.dialogue
+        ), 60)
+        self.assertLessEqual(sum(
+            len(line.text.split()) for scene in plan.scenes for line in scene.dialogue
+        ), 75)
+
     def test_checkpoint_is_invalidated_for_changed_target_duration(self):
         planner = self.mock_planner()
         with tempfile.TemporaryDirectory() as directory:

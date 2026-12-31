@@ -45,7 +45,7 @@ def _render_clip(image, clip, output, size, cfg, force, motion_clip=None):
     temporary = output.with_suffix(".tmp.mp4")
     motion_frames = min(clip["frames"] - 1, max(0, round(2.0 * cfg["fps"]))) if motion_clip else 0
     still_frames = clip["frames"] - motion_frames
-    if motion_clip and still_frames:
+    if motion_clip:
         zmax = min(cfg["zoom"]["max"], 1 + cfg["zoom"]["rate_per_sec"] * still_frames / cfg["fps"])
         still = build_zoompan_filter(*size, still_frames, cfg["fps"], motion_for(clip["index"]), zmax, cfg)
         motion = (f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,"

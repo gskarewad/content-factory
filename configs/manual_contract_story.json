@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0",
+  "metadata": {
+    "title": "The Photograph in the Contract",
+    "genre": "mystery drama",
+    "premise": "A billionaire offers an architect a contract marriage, but an old photograph reveals he knows what happened to her missing father.",
+    "target_minutes": 0.5,
+    "language": "en"
+  },
+  "characters": [
+    {
+      "id": "adrian",
+      "name": "Adrian Vale",
+      "role": "Billionaire heir hiding a family secret",
+      "visual_description": "Man in his mid-thirties with a sharp angular face, athletic build, slicked-back black hair, cold gray eyes, charcoal three-piece suit, and a silver signet ring on his left pinky finger",
+      "voice_engine": "kokoro",
+      "voice_id_or_ref_wav": "am_adam"
+    },
+    {
+      "id": "nora",
+      "name": "Nora Ellis",
+      "role": "Architect searching for her missing father",
+      "visual_description": "Woman around thirty with an oval face, slender build, shoulder-length wavy brown hair, intense hazel eyes, emerald silk blouse, and a small silver pendant necklace",
+      "voice_engine": "kokoro",
+      "voice_id_or_ref_wav": "af_heart"
+    }
+  ],
+  "scenes": [
+    {
+      "scene_id": "scene_001",
+      "act": 1,
+      "location_prompt": "Private dining room above a rain-soaked city, warm lamps, dark wood table, nighttime skyline",
+      "camera_angle": "medium two-shot at eye level",
+      "shot_type": "ken_burns",
+      "image_prompt": "Cinematic realistic mystery drama in a private dining room above a rain-soaked city. Adrian Vale: man in his mid-thirties with a sharp angular face, athletic build, slicked-back black hair, cold gray eyes, charcoal three-piece suit, and silver signet ring on his left pinky finger. Nora Ellis: woman around thirty with an oval face, slender build, shoulder-length wavy brown hair, intense hazel eyes, emerald silk blouse, and a small silver pendant necklace. Warm practical lighting, detailed faces, natural anatomy, no text.",
+      "motion_prompt": "",
+      "dialogue": [
+        {
+          "character_id": "adrian",
+          "emotion": "controlled",
+          "text": "Marry me, Nora. Your father's debts disappear tonight.",
+          "pause_ms": 400
+        },
+        {
+          "character_id": "nora",
+          "emotion": "suspicious",
+          "text": "You speak as if you know what happened to him.",
+          "pause_ms": 450
+        },
+        {
+          "character_id": "adrian",
+          "emotion": "guarded",
+          "text": "I know enough to keep you alive.",
+          "pause_ms": 500
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_002",
+      "act": 1,
+      "location_prompt": "Close view of an old photograph beside a silver signet ring on a dark wooden table",
+      "camera_angle": "dramatic close-up over the table",
+      "shot_type": "i2v",
+      "image_prompt": "Cinematic realistic close-up mystery drama. Nora Ellis: woman around thirty with an oval face, slender build, shoulder-length wavy brown hair, intense hazel eyes, emerald silk blouse, and a small silver pendant necklace. Adrian Vale: man in his mid-thirties with a sharp angular face, athletic build, slicked-back black hair, cold gray eyes, charcoal three-piece suit, and silver signet ring on his left pinky finger. An old photograph shows Nora's missing father standing beside Adrian's family crest, rain reflections, shallow depth of field, no text.",
+      "motion_prompt": "Nora's hand slowly turns the old photograph toward the light, revealing the silver family crest while Adrian's ring enters the frame and stops.",
+      "dialogue": [
+        {
+          "character_id": "nora",
+          "emotion": "shocked",
+          "text": "This photograph was taken when my father vanished.",
+          "pause_ms": 450
+        },
+        {
+          "character_id": "adrian",
+          "emotion": "quietly afraid",
+          "text": "Now you understand why I chose you.",
+          "pause_ms": 450
+        },
+        {
+          "character_id": "nora",
+          "emotion": "determined",
+          "text": "I will sign, but I will uncover lies.",
+          "pause_ms": 700
+        }
+      ]
+    }
+  ],
+  "audio_layout": {
+    "music_cues": [
+      {
+        "act": 1,
+        "mood_tags": [
+          "mystery",
+          "rain",
+          "tension"
+        ],
+        "filename": "auto",
+        "volume_db": -22
+      }
+    ],
+    "sfx_cues": [],
+    "subtitles": {}
+  }
+}

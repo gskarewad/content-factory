@@ -24,10 +24,24 @@ def main() -> None:
     production.add_argument("--seconds", type=int, default=30)
     production.add_argument("--config", type=Path, default=Path("configs/config.yaml"))
     production.add_argument("--output-root", type=Path)
+    production.add_argument(
+        "--script",
+        type=Path,
+        help="Use an existing DramaPlan JSON instead of generating one with Gemini",
+    )
     args = parser.parse_args()
 
     runner = run_mock_preview if args.command == "preview" else run_production
-    manifest = runner(args.premise, args.seconds, args.config, args.output_root)
+    if args.command == "production":
+        manifest = runner(
+            args.premise,
+            args.seconds,
+            args.config,
+            args.output_root,
+            args.script,
+        )
+    else:
+        manifest = runner(args.premise, args.seconds, args.config, args.output_root)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 
 

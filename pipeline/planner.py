@@ -126,13 +126,87 @@ class GeminiPlanner:
                     ),
                 )
                 payload = self._response_payload(response)
-                return DramaPlan.model_validate(payload)
+                plan = DramaPlan.model_validate(payload)
+                if request.target_minutes < 1:
+                    minimum_words = max(1, round(request.target_minutes * 60 * 1.6))
+                    maximum_words = max(minimum_words, round(request.target_minutes * 60 * 2.7))
+                    actual_words = sum(
+                        len(line.text.split())
+                        for scene in plan.scenes
+                        for line in scene.dialogue
+                    )
+                    if (
+                        not minimum_words <= actual_words <= maximum_words
+                        or not any(scene.shot_type == "i2v" for scene in plan.scenes)
+                    ):
+                        correction = self._repair_short_plan(
+                            plan,
+                            request,
+                            types,
+                            model=str(gemini.get("model", "gemini-3.5-flash-lite")),
+                            temperature=float(gemini.get("temperature", 0.7)),
+                            max_output_tokens=int(gemini.get("max_output_tokens", 32768)),
+                        )
+                        corrected_words = sum(
+                            len(line.text.split())
+                            for scene in correction.scenes
+                            for line in scene.dialogue
+                        )
+                        if not minimum_words <= corrected_words <= maximum_words:
+                            raise ValueError(
+                                f"Repaired plan has {corrected_words} dialogue words; "
+                                f"short videos require {minimum_words}-{maximum_words}"
+                            )
+                        if not any(scene.shot_type == "i2v" for scene in correction.scenes):
+                            raise ValueError("Repaired short plan still lacks an i2v scene")
+                        plan = correction
+                return plan
             except Exception as exc:
                 last_error = exc
                 if attempt + 1 == retries:
                     break
+                instruction = (
+                    self._build_prompt(request)
+                    + "\n\nCORRECTION FOR THE PREVIOUS INVALID RESPONSE:\n"
+                    + str(exc)
+                    + "\nReturn a new structured plan that fixes this issue exactly."
+                )
                 time.sleep(2 ** attempt)
         raise RuntimeError(f"Gemini planner failed after {retries} attempts: {last_error}") from last_error
+
+    def _repair_short_plan(
+        self,
+        plan: DramaPlan,
+        request: PlannerRequest,
+        types: Any,
+        *,
+        model: str,
+        temperature: float,
+        max_output_tokens: int,
+    ) -> DramaPlan:
+        target_words = round(request.target_minutes * 60 * 2.2)
+        minimum_words = round(request.target_minutes * 60 * 1.6)
+        maximum_words = round(request.target_minutes * 60 * 2.7)
+        prompt = (
+            "Repair this valid drama plan for a spoken-video timing requirement. Preserve the premise, "
+            "characters, scene order, immutable visual descriptions, and story facts. Rewrite dialogue only "
+            f"so the complete script has {minimum_words}-{maximum_words} words in total (target {target_words}). "
+            "Do not make the prompt or image descriptions longer. Preserve 6-8 concise dialogue lines. "
+            "Make at least one decisive reaction/action scene shot_type 'i2v' with a valid motion_prompt; "
+            "all other scenes may remain ken_burns. Return the complete DramaPlan JSON.\n\n"
+            + plan.model_dump_json()
+        )
+        response = self.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=DramaPlan,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+            ),
+        )
+        return DramaPlan.model_validate(self._response_payload(response))
 
     @staticmethod
     def _create_client() -> Any:
@@ -174,8 +248,12 @@ class GeminiPlanner:
         transcript = request.source_transcript or ""
         if request.target_minutes < 1:
             scene_guidance = (
-                "This is a short production smoke test. Use 1-3 scenes and write only enough dialogue "
-                f"for approximately {round(request.target_minutes * 60)} seconds."
+                "This is a short production smoke test. Use 2-3 scenes and write only enough dialogue "
+                f"for approximately {round(request.target_minutes * 60)} seconds. "
+                f"Write 6-8 dialogue lines totaling between {round(request.target_minutes * 60 * 1.6)} and "
+                f"{round(request.target_minutes * 60 * 2.7)} words in total, not per line. This is a "
+                "hard total-word budget so normal narration plus pauses fills the duration. At least one "
+                "scene must be shot_type i2v."
             )
         else:
             scene_guidance = (

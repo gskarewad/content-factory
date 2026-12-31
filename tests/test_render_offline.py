@@ -100,7 +100,9 @@ class OfflineRenderTest(unittest.TestCase):
                          [160, 90], cfg, False, motion_dir=motion_dir)
             self.assertLessEqual(abs(ffprobe_duration(output) - 4.0), 0.1)
             sidecar = root / "_clips" / "motion-video" / "clip-0001.json"
-            self.assertIsNotNone(json.loads(sidecar.read_text())["motion_clip"])
+            signature = json.loads(sidecar.read_text())
+            self.assertIsNotNone(signature["motion_clip"])
+            self.assertEqual(signature["clip"]["frames"], 40)
 
 
 if __name__ == "__main__":

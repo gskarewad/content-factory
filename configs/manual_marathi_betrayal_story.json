@@ -1,0 +1,231 @@
+{
+  "schema_version": "1.0",
+  "metadata": {
+    "title": "पैशांसाठी सोडलेलं प्रेम",
+    "genre": "भावनिक नातेसंबंध drama",
+    "premise": "सायली पैशांसाठी आरवला सोडते, पण आरव शहरातील सर्वात श्रीमंत माणूस असल्याचं कळल्यानंतर तिचं आयुष्य बदलतं.",
+    "target_minutes": 2.25,
+    "language": "mr"
+  },
+  "characters": [
+    {
+      "id": "narrator",
+      "name": "निवेदक",
+      "role": "भावनिक कथा सांगणारा निवेदक",
+      "visual_description": "No visible character, cinematic voice-over narration over dramatic scenes",
+      "voice_engine": "kokoro",
+      "voice_id_or_ref_wav": "hf_alpha"
+    },
+    {
+      "id": "aarav",
+      "name": "आरव",
+      "role": "आपली संपत्ती लपवणारा शांत उद्योगपती",
+      "visual_description": "Indian man in his early thirties, lean build, calm eyes, short black hair, simple faded blue shirt at first and tailored black suit later",
+      "voice_engine": "kokoro",
+      "voice_id_or_ref_wav": "hm_omega"
+    },
+    {
+      "id": "sayali",
+      "name": "सायली",
+      "role": "पैशांना प्रेमापेक्षा महत्त्व देणारी प्रेयसी",
+      "visual_description": "Indian woman in her late twenties, expressive brown eyes, long wavy black hair, elegant red dress, later a worn beige coat",
+      "voice_engine": "kokoro",
+      "voice_id_or_ref_wav": "hf_alpha"
+    },
+    {
+      "id": "karan",
+      "name": "करण",
+      "role": "दिखाऊ श्रीमंत पण चुकीचे निर्णय घेणारा नवीन प्रियकर",
+      "visual_description": "Indian man in his early thirties, styled black hair, flashy navy suit, confident smile, later tired and disheveled",
+      "voice_engine": "kokoro",
+      "voice_id_or_ref_wav": "hm_omega"
+    }
+  ],
+  "scenes": [
+    {
+      "scene_id": "scene_001",
+      "act": 1,
+      "location_prompt": "Simple cafe at sunset, rain outside, intimate table",
+      "camera_angle": "medium two-shot",
+      "shot_type": "ken_burns",
+      "image_prompt": "Cinematic realistic Indian relationship drama in a simple cafe at sunset. A modest young man listens quietly while his glamorous girlfriend looks dissatisfied. Rain outside, warm lamps, emotional faces, no text.",
+      "motion_prompt": "",
+      "dialogue": [
+        {
+          "character_id": "narrator",
+          "emotion": "serious",
+          "text": "आरव शहरातील सर्वात श्रीमंत होता, पण त्याने हे सायलीपासून लपवलं होतं.",
+          "pause_ms": 250
+        },
+        {
+          "character_id": "sayali",
+          "emotion": "mocking",
+          "text": "आरव, तुझ्यासोबत राहून मला काय मिळणार? प्रेमाने बिलं भरत नाहीत.",
+          "pause_ms": 300
+        },
+        {
+          "character_id": "aarav",
+          "emotion": "hurt",
+          "text": "आपण दोघं मिळून सगळं उभं करू शकतो.",
+          "pause_ms": 300
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_002",
+      "act": 1,
+      "location_prompt": "Wet roadside at night beside a luxury car, city lights and rain",
+      "camera_angle": "dramatic close-up",
+      "shot_type": "i2v",
+      "image_prompt": "Cinematic realistic rainy night breakup. A woman in an elegant red dress stands beside a flashy man and a luxury car while a quiet man in a faded blue shirt watches from the rain. Strong emotional contrast, no text.",
+      "motion_prompt": "The woman turns away, laughs, and closes the luxury car door while the quiet man remains motionless in the rain.",
+      "dialogue": [
+        {
+          "character_id": "sayali",
+          "emotion": "cruel",
+          "text": "मी करणसोबत जाते. त्याच्याकडे पैसा आणि मोठं घर आहे.",
+          "pause_ms": 250
+        },
+        {
+          "character_id": "sayali",
+          "emotion": "teasing",
+          "text": "तू गरीब राहा; माझ्या आयुष्यात परत येऊ नकोस.",
+          "pause_ms": 350
+        },
+        {
+          "character_id": "aarav",
+          "emotion": "quiet resolve",
+          "text": "एक दिवस तुला कळेल, तू कोणाला गमावलं.",
+          "pause_ms": 350
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_003",
+      "act": 1,
+      "location_prompt": "Luxury office in chaos, unpaid bills, red bank notices, overturned chair",
+      "camera_angle": "wide dramatic shot",
+      "shot_type": "ken_burns",
+      "image_prompt": "Cinematic realistic financial collapse inside a luxury office. The flashy man looks exhausted beside unpaid bills and bank notices while his girlfriend stares in disbelief. Dark blue lighting, no text.",
+      "motion_prompt": "",
+      "dialogue": [
+        {
+          "character_id": "narrator",
+          "emotion": "grave",
+          "text": "करणच्या चुकीच्या गुंतवणुकींमुळे त्याचा व्यवसाय कोसळला.",
+          "pause_ms": 300
+        },
+        {
+          "character_id": "karan",
+          "emotion": "desperate",
+          "text": "सगळं गेलं. आता मला तुझ्या मदतीची गरज आहे.",
+          "pause_ms": 300
+        },
+        {
+          "character_id": "sayali",
+          "emotion": "panicked",
+          "text": "तू म्हणाला होतास, पैसा कधीच संपणार नाही!",
+          "pause_ms": 300
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_004",
+      "act": 1,
+      "location_prompt": "Small dim room with old documents and a newspaper showing a wealthy business leader",
+      "camera_angle": "over the shoulder close-up",
+      "shot_type": "ken_burns",
+      "image_prompt": "Cinematic realistic woman searching through old documents in a dim room. She discovers that the quiet man she abandoned is now a powerful wealthy business leader. Shocked expression, paper in hand, no readable text.",
+      "motion_prompt": "",
+      "dialogue": [
+        {
+          "character_id": "narrator",
+          "emotion": "revealing",
+          "text": "मदत शोधताना तिला आरवचं नाव दिसलं. तो शहरातील सर्वात श्रीमंत उद्योगपती होता.",
+          "pause_ms": 350
+        },
+        {
+          "character_id": "sayali",
+          "emotion": "regretful",
+          "text": "हा तोच आरव? मी किती मोठी चूक केली!",
+          "pause_ms": 300
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_005",
+      "act": 1,
+      "location_prompt": "Elegant high-rise office with city skyline, powerful businessman behind a desk",
+      "camera_angle": "balanced medium two-shot",
+      "shot_type": "ken_burns",
+      "image_prompt": "Cinematic realistic confrontation in an elegant high-rise office. A successful man in a tailored black suit sits calmly behind a desk while his former girlfriend stands regretfully before him. City skyline, restrained emotion, no text.",
+      "motion_prompt": "",
+      "dialogue": [
+        {
+          "character_id": "sayali",
+          "emotion": "pleading",
+          "text": "आरव, मी चूक केली. मला एक संधी दे.",
+          "pause_ms": 350
+        },
+        {
+          "character_id": "aarav",
+          "emotion": "calm",
+          "text": "तुला माझी आठवण प्रेमामुळे आली की गरजेमुळे?",
+          "pause_ms": 400
+        },
+        {
+          "character_id": "sayali",
+          "emotion": "ashamed",
+          "text": "कृपया मला मदत कर.",
+          "pause_ms": 300
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_006",
+      "act": 1,
+      "location_prompt": "High-rise office doorway at evening, woman alone after a final conversation",
+      "camera_angle": "wide shot from behind",
+      "shot_type": "ken_burns",
+      "image_prompt": "Cinematic realistic emotional ending. A composed wealthy man walks away through a bright office doorway while his former girlfriend stands alone in the darker room. Bittersweet mood, rain beyond the windows, no text.",
+      "motion_prompt": "",
+      "dialogue": [
+        {
+          "character_id": "aarav",
+          "emotion": "firm",
+          "text": "तू पैशांसाठी मला सोडलंस. आज गरज पडली म्हणून परत आलीस. माझं प्रेम परत येणार नाही.",
+          "pause_ms": 400
+        },
+        {
+          "character_id": "narrator",
+          "emotion": "reflective",
+          "text": "आरवने सूड घेतला नाही; तिचे परिणाम तिच्यावर सोपवून तो शांतपणे निघून गेला.",
+          "pause_ms": 300
+        },
+        {
+          "character_id": "narrator",
+          "emotion": "final",
+          "text": "सायलीने खरं प्रेम गमावलं होतं.",
+          "pause_ms": 700
+        }
+      ]
+    }
+  ],
+  "audio_layout": {
+    "music_cues": [
+      {
+        "act": 1,
+        "mood_tags": [
+          "sad",
+          "rain",
+          "betrayal",
+          "redemption"
+        ],
+        "filename": "auto",
+        "volume_db": -22
+      }
+    ],
+    "sfx_cues": [],
+    "subtitles": {}
+  }
+}
